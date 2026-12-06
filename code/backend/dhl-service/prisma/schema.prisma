@@ -1,0 +1,95 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+  // Explicit so the output is identical on every platform (no .ts import extensions / CJS surprises)
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// Follows the DHL ERD in the design document.
+// Enum-like columns are Strings (SQLite); allowed values are checked in src/domain/shipment.ts.
+
+model Party {
+  id           Int     @id @default(autoincrement()) @map("party_id")
+  name         String
+  role         String // supplier | warehouse | printz | customer
+  address      String
+  country      String
+  contactPhone String? @map("contact_phone")
+
+  sent     Shipment[] @relation("sender")
+  received Shipment[] @relation("receiver")
+
+  @@map("parties")
+}
+
+model Shipment {
+  shipmentNo      String    @id @map("shipment_no") // DHL-I-nnnn (international) or DHL-L-nnnn (local)
+  scope           String // international | local
+  senderId        Int       @map("sender_id")
+  receiverId      Int       @map("receiver_id")
+  sourceOrderNo   String    @map("source_order_no") // SUP-/WH-/PRZ-nnnn, order no. in another service (no FK)
+  priority        String // B2B | B2C
+  status          String
+  lengthCm        Float     @map("length_cm")
+  widthCm         Float     @map("width_cm")
+  heightCm        Float     @map("height_cm")
+  weightKg        Float     @map("weight_kg")
+  plannedPickupAt DateTime? @map("planned_pickup_at")
+  eta             DateTime?
+  deliveredAt     DateTime? @map("delivered_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  sender    Party           @relation("sender", fields: [senderId], references: [id])
+  receiver  Party           @relation("receiver", fields: [receiverId], references: [id])
+  lines     ShipmentLine[]
+  events    TrackingEvent[]
+  incidents Incident[]
+
+  @@map("shipments")
+}
+
+model ShipmentLine {
+  id         Int    @id @default(autoincrement()) @map("line_id")
+  shipmentNo String @map("shipment_no")
+  sku        String
+  quantity   Int
+
+  shipment Shipment @relation(fields: [shipmentNo], references: [shipmentNo], onDelete: Cascade)
+
+  @@map("shipment_lines")
+}
+
+model TrackingEvent {
+  id         Int      @id @default(autoincrement()) @map("event_id")
+  shipmentNo String   @map("shipment_no")
+  status     String
+  location   String
+  occurredAt DateTime @default(now()) @map("occurred_at")
+  note       String?
+
+  shipment Shipment @relation(fields: [shipmentNo], references: [shipmentNo], onDelete: Cascade)
+
+  @@index([occurredAt])
+  @@map("tracking_events")
+}
+
+model Incident {
+  id         Int       @id @default(autoincrement()) @map("incident_id")
+  shipmentNo String    @map("shipment_no")
+  type       String // customs | damage | delay | failed | capacity
+  effect     String // time | quality | amount
+  location   String
+  status     String    @default("open") // open | resolved
+  reportedAt DateTime  @default(now()) @map("reported_at")
+  resolvedAt DateTime? @map("resolved_at")
+
+  shipment Shipment @relation(fields: [shipmentNo], references: [shipmentNo], onDelete: Cascade)
+
+  @@map("incidents")
+}

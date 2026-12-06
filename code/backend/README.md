@@ -7,6 +7,7 @@ The backend of the control tower, made up of independent microservices.
 | Service | Port | Description |
 | --- | --- | --- |
 | [auth-service](auth-service/) | 4001 | JWT auth API — register/login/me. See [auth-service/README.md](auth-service/README.md). |
+| [dhl-service](dhl-service/) | 4002 | International and local (NL) shipments, with a planner screen at `http://localhost:4002`. See [dhl-service/README.md](dhl-service/README.md). |
 | [api-gateway-service](api-gateway-service/) | 3000 | Proxies `/auth` to `auth-service`. See [api-gateway-service/README.md](api-gateway-service/README.md). |
 
 Every service follows the same setup, and is self-contained so it can be taken out of this repo on its own:

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DHL – Shipments</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">DHL <span>Shipments</span></div>
+    <div class="refresh" id="refresh">Updated –</div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" role="tab" data-scope="international" aria-selected="true">
+      International <span class="count" id="count-international">0</span>
+    </button>
+    <button class="tab" role="tab" data-scope="local" aria-selected="false">
+      Local (Netherlands) <span class="count" id="count-local">0</span>
+    </button>
+  </nav>
+
+  <main>
+    <div class="toolbar">
+      <label>Status
+        <select id="status-filter"><option value="">All</option></select>
+      </label>
+      <div id="message" class="message" role="status"></div>
+    </div>
+
+    <table class="shipments">
+      <thead>
+        <tr>
+          <th>Shipment</th>
+          <th>From → To</th>
+          <th>Order</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>ETA</th>
+          <th>Last update</th>
+          <th>Change status</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p id="empty" class="empty" hidden>No shipments in this tab.</p>
+  </main>
+
+  <aside id="detail" class="detail" hidden>
+    <button class="close" id="close-detail" aria-label="Close">×</button>
+    <div id="detail-body"></div>
+  </aside>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>

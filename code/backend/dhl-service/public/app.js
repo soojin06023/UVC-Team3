@@ -1,0 +1,249 @@
+// DHL planner screen. Plain JS, no build step: served by dhl-service at "/".
+// URLs are relative (no leading slash) so the page also works behind the gateway under a prefix like /dhl/.
+
+const STATUSES = ['BOOKED', 'PICKED_UP', 'IN_TRANSIT', 'HELD_AT_CUSTOMS', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED', 'RETURNED'];
+const NEXT = { BOOKED: 'PICKED_UP', PICKED_UP: 'IN_TRANSIT', IN_TRANSIT: 'OUT_FOR_DELIVERY', HELD_AT_CUSTOMS: 'IN_TRANSIT', OUT_FOR_DELIVERY: 'DELIVERED', FAILED: 'OUT_FOR_DELIVERY' };
+const REFRESH_MS = 10_000;
+
+const state = { scope: 'international', status: '', openShipment: null };
+
+const $ = (sel) => document.querySelector(sel);
+const label = (s) => s.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fmt = (d) => (d ? new Date(d).toLocaleString('nl-NL', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–');
+const statusesFor = (scope) => (scope === 'local' ? STATUSES.filter((s) => s !== 'HELD_AT_CUSTOMS') : STATUSES);
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+function showMessage(text, kind = 'ok') {
+  const el = $('#message');
+  el.textContent = text;
+  el.className = `message ${kind}`;
+  clearTimeout(showMessage.timer);
+  showMessage.timer = setTimeout(() => (el.textContent = ''), 4000);
+}
+
+// ---------- List ----------
+
+async function loadCounts() {
+  const [intl, local] = await Promise.all([api('shipments?scope=international'), api('shipments?scope=local')]);
+  $('#count-international').textContent = intl.length;
+  $('#count-local').textContent = local.length;
+}
+
+async function loadShipments() {
+  const params = new URLSearchParams({ scope: state.scope });
+  if (state.status) params.set('status', state.status);
+  try {
+    const shipments = await api(`shipments?${params}`);
+    renderRows(shipments);
+    loadCounts();
+    $('#refresh').textContent = `Updated ${new Date().toLocaleTimeString('nl-NL')}`;
+  } catch (err) {
+    showMessage(err.message, 'error');
+  }
+}
+
+function renderRows(shipments) {
+  $('#empty').hidden = shipments.length > 0;
+  $('#rows').innerHTML = shipments
+    .map((s) => {
+      const last = s.events[0];
+      const late = s.eta && !s.deliveredAt && new Date(s.eta) < new Date();
+      const options = statusesFor(s.scope)
+        .map((st) => `<option value="${st}" ${st === s.status ? 'selected' : ''}>${label(st)}</option>`)
+        .join('');
+      const next = NEXT[s.status];
+      return `
+        <tr data-no="${esc(s.shipmentNo)}">
+          <td class="no">${esc(s.shipmentNo)}${s.incidents.length ? ' ⚠️' : ''}</td>
+          <td>${esc(s.sender.name)} → ${esc(s.receiver.name)}<div class="sub">${esc(s.sender.country)} → ${esc(s.receiver.country)}</div></td>
+          <td>${esc(s.sourceOrderNo)}<div class="sub">${s._count.lines} line(s), ${s.weightKg} kg</div></td>
+          <td>${esc(s.priority)}</td>
+          <td><span class="badge ${esc(s.status)}">${label(s.status)}</span></td>
+          <td class="${late ? 'late' : ''}">${fmt(s.eta)}</td>
+          <td>${last ? `${fmt(last.occurredAt)}<div class="sub">${esc(last.location)}</div>` : '–'}</td>
+          <td>
+            <div class="actions" data-stop>
+              <select data-action="set">${options}</select>
+              <button class="primary" data-action="advance" ${next ? '' : 'disabled'} title="${next ? `Move to ${label(next)}` : 'No next step'}">Next step</button>
+            </div>
+          </td>
+        </tr>`;
+    })
+    .join('');
+}
+
+async function setStatus(shipmentNo, status, location, note) {
+  try {
+    await api(`shipments/${encodeURIComponent(shipmentNo)}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ status, ...(location ? { location } : {}), ...(note ? { note } : {}) }),
+    });
+    showMessage(`${shipmentNo} is now ${label(status)}`);
+  } catch (err) {
+    showMessage(err.message, 'error');
+  }
+  await refresh();
+}
+
+async function advance(shipmentNo) {
+  try {
+    const s = await api(`shipments/${encodeURIComponent(shipmentNo)}/advance`, { method: 'POST', body: '{}' });
+    showMessage(`${shipmentNo} is now ${label(s.status)}`);
+  } catch (err) {
+    showMessage(err.message, 'error');
+  }
+  await refresh();
+}
+
+// ---------- Detail panel ----------
+
+const toLocalInput = (d) => (d ? new Date(new Date(d).getTime() - new Date(d).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '');
+
+async function openDetail(shipmentNo) {
+  state.openShipment = shipmentNo;
+  try {
+    const s = await api(`shipments/${encodeURIComponent(shipmentNo)}`);
+    renderDetail(s);
+    $('#detail').hidden = false;
+  } catch (err) {
+    showMessage(err.message, 'error');
+  }
+}
+
+function renderDetail(s) {
+  const options = statusesFor(s.scope).map((st) => `<option value="${st}" ${st === s.status ? 'selected' : ''}>${label(st)}</option>`).join('');
+  $('#detail-body').innerHTML = `
+    <h2>${esc(s.shipmentNo)}</h2>
+    <span class="badge ${esc(s.status)}">${label(s.status)}</span>
+    <span class="sub">${s.scope === 'local' ? 'Local (Netherlands)' : 'International'} · ${esc(s.priority)}</span>
+
+    <h3>Shipment</h3>
+    <dl>
+      <dt>From</dt><dd>${esc(s.sender.name)}<div class="sub">${esc(s.sender.address)}</div></dd>
+      <dt>To</dt><dd>${esc(s.receiver.name)}<div class="sub">${esc(s.receiver.address)}</div></dd>
+      <dt>Order</dt><dd>${esc(s.sourceOrderNo)}</dd>
+      <dt>Package</dt><dd>${s.lengthCm}×${s.widthCm}×${s.heightCm} cm, ${s.weightKg} kg</dd>
+      <dt>Contents</dt><dd>${s.lines.map((l) => `${l.quantity}× ${esc(l.sku)}`).join('<br>')}</dd>
+      <dt>Delivered</dt><dd>${fmt(s.deliveredAt)}</dd>
+    </dl>
+
+    <h3>Change status</h3>
+    <form id="status-form">
+      <label>New status <select name="status">${options}</select></label>
+      <label>Location <input name="location" placeholder="${s.scope === 'local' ? 'e.g. Sorting centre Goes' : 'e.g. Schiphol customs'}" /></label>
+      <label>Note <input name="note" placeholder="Optional" /></label>
+      <button class="primary" type="submit">Save status</button>
+    </form>
+
+    <h3>Planning</h3>
+    <form id="plan-form">
+      <label>Planned pickup <input type="datetime-local" name="plannedPickupAt" value="${toLocalInput(s.plannedPickupAt)}" /></label>
+      <label>ETA <input type="datetime-local" name="eta" value="${toLocalInput(s.eta)}" /></label>
+      <label>Priority
+        <select name="priority">${['B2B', 'B2C'].map((p) => `<option ${p === s.priority ? 'selected' : ''}>${p}</option>`).join('')}</select>
+      </label>
+      <button class="secondary" type="submit">Save planning</button>
+    </form>
+
+    <h3>Incidents</h3>
+    ${s.incidents.length ? s.incidents.map((i) => `
+      <div class="incident ${esc(i.status)}"><strong>${label(i.type)}</strong> at ${esc(i.location)} · ${esc(i.status)}
+        <div class="sub">Reported ${fmt(i.reportedAt)}${i.resolvedAt ? `, resolved ${fmt(i.resolvedAt)}` : ''}</div></div>`).join('') : '<p class="sub">None</p>'}
+
+    <h3>Tracking history</h3>
+    <ul class="timeline">
+      ${s.events.map((e) => `<li><strong>${label(e.status)}</strong> · ${esc(e.location)}<div class="sub">${fmt(e.occurredAt)}${e.note ? ` · ${esc(e.note)}` : ''}</div></li>`).join('')}
+    </ul>`;
+
+  $('#status-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    await setStatus(s.shipmentNo, f.get('status'), f.get('location').trim(), f.get('note').trim());
+  });
+
+  $('#plan-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    const toIso = (v) => (v ? new Date(v).toISOString() : null);
+    try {
+      await api(`shipments/${encodeURIComponent(s.shipmentNo)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ eta: toIso(f.get('eta')), plannedPickupAt: toIso(f.get('plannedPickupAt')), priority: f.get('priority') }),
+      });
+      showMessage(`Planning of ${s.shipmentNo} saved`);
+    } catch (err) {
+      showMessage(err.message, 'error');
+    }
+    await refresh();
+  });
+}
+
+function closeDetail() {
+  state.openShipment = null;
+  $('#detail').hidden = true;
+}
+
+// auto = true for the timed refresh: then the panel isn't re-rendered while someone is typing in it
+async function refresh(auto = false) {
+  await loadShipments();
+  if (state.openShipment && !(auto && $('#detail').contains(document.activeElement))) await openDetail(state.openShipment);
+}
+
+// ---------- Events ----------
+
+document.querySelectorAll('.tab').forEach((tab) =>
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((t) => {
+      t.classList.toggle('active', t === tab);
+      t.setAttribute('aria-selected', String(t === tab));
+    });
+    state.scope = tab.dataset.scope;
+    closeDetail();
+    fillStatusFilter();
+    loadShipments();
+  }),
+);
+
+function fillStatusFilter() {
+  const select = $('#status-filter');
+  if (!statusesFor(state.scope).includes(state.status)) state.status = '';
+  select.innerHTML = '<option value="">All</option>' + statusesFor(state.scope).map((s) => `<option value="${s}" ${s === state.status ? 'selected' : ''}>${label(s)}</option>`).join('');
+}
+
+$('#status-filter').addEventListener('change', (e) => {
+  state.status = e.target.value;
+  loadShipments();
+});
+
+$('#rows').addEventListener('change', (e) => {
+  if (e.target.dataset.action !== 'set') return;
+  setStatus(e.target.closest('tr').dataset.no, e.target.value);
+});
+
+$('#rows').addEventListener('click', (e) => {
+  const row = e.target.closest('tr');
+  if (!row) return;
+  if (e.target.dataset.action === 'advance') return advance(row.dataset.no);
+  if (e.target.closest('[data-stop]')) return; // clicks on the dropdown shouldn't open the panel
+  openDetail(row.dataset.no);
+});
+
+$('#close-detail').addEventListener('click', closeDetail);
+
+fillStatusFilter();
+loadShipments();
+// Picks up changes made elsewhere (another browser, the API, a reseed)
+setInterval(() => {
+  const busy = document.activeElement && document.activeElement.tagName === 'SELECT';
+  if (!busy) refresh(true);
+}, REFRESH_MS);
