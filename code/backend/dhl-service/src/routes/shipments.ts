@@ -4,10 +4,13 @@ import { asyncHandler, HttpError } from '../middleware/errorHandling.js';
 import {
   Status,
   checkStatusChange,
+  createShipmentSchema,
   incidentFor,
   listQuerySchema,
   nextStatus,
+  nextShipmentNo,
   resolvesIncidents,
+  scopeFor,
   shipmentUpdateSchema,
   statusChangeSchema,
 } from '../domain/shipment.js';
@@ -80,6 +83,37 @@ shipmentsRouter.get(
       orderBy: [{ priority: 'asc' }, { createdAt: 'desc' }],
     });
     res.json(shipments);
+  }),
+);
+
+// Register a new shipment (activity diagram: "Register shipment, Booked, return tracking no.").
+// Scope and shipment number are decided here: both parties in NL → DHL-L-nnnn, else DHL-I-nnnn.
+shipmentsRouter.post(
+  '/',
+  asyncHandler(async (req, res) => {
+    const { lines, ...input } = createShipmentSchema.parse(req.body);
+    const [sender, receiver] = await Promise.all([
+      prisma.party.findUnique({ where: { id: input.senderId } }),
+      prisma.party.findUnique({ where: { id: input.receiverId } }),
+    ]);
+    if (!sender || !receiver) throw new HttpError(400, 'Unknown sender or receiver');
+
+    const scope = scopeFor(sender.country, receiver.country);
+    const existing = await prisma.shipment.findMany({ select: { shipmentNo: true } });
+    const shipmentNo = nextShipmentNo(scope, existing.map((s) => s.shipmentNo));
+
+    const shipment = await prisma.shipment.create({
+      data: {
+        ...input,
+        shipmentNo,
+        scope,
+        status: 'BOOKED',
+        lines: { create: lines },
+        events: { create: { status: 'BOOKED', location: sender.address.split(',').pop()!.trim(), note: 'Transport request received' } },
+      },
+      include: detailInclude,
+    });
+    res.status(201).json(shipment);
   }),
 );
 

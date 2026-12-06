@@ -71,7 +71,7 @@ button.secondary { background: #fff; border: 1px solid #bbb; border-radius: 4px;
 .detail dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px 10px; font-size: 13px; margin: 0; }
 .detail dt { color: var(--muted); }
 .detail dd { margin: 0; }
-.detail form { display: grid; gap: 8px; font-size: 13px; }
+.detail form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; font-size: 13px; }
 .detail form label { display: grid; gap: 3px; }
 .timeline { list-style: none; padding: 0; margin: 0; font-size: 13px; }
 .timeline li { border-left: 2px solid var(--line); padding: 0 0 12px 14px; position: relative; }
@@ -79,3 +79,15 @@ button.secondary { background: #fff; border: 1px solid #bbb; border-radius: 4px;
 .incident { font-size: 13px; padding: 8px 10px; border-radius: 4px; margin-bottom: 6px; }
 .incident.open { background: #fde2e2; }
 .incident.resolved { background: #f1f1f1; color: var(--muted); }
+
+#new-shipment { padding: 8px 14px; font-size: 14px; }
+.row-2, .row-3 { display: grid; gap: 8px; }
+.row-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.detail input, .detail select { width: 100%; min-width: 0; }
+.detail form label { min-width: 0; }
+.detail { overflow-x: hidden; }
+.line-row { display: grid; grid-template-columns: minmax(0, 1fr) 80px 32px; gap: 6px; margin-bottom: 6px; }
+.scope-hint { font-size: 13px; padding: 8px 10px; background: #fffbe6; border-radius: 4px; }
+.shipments tr.new { animation: flash 2.5s ease-out; }
+@keyframes flash { from { background: #fff1a8; } to { background: transparent; } }

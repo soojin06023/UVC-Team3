@@ -76,3 +76,40 @@ export const listQuerySchema = z.object({
 export const feedQuerySchema = z.object({
   since: z.coerce.date().optional(),
 });
+
+/** Both parties in the Netherlands → local, otherwise international. */
+export function scopeFor(senderCountry: string, receiverCountry: string): Scope {
+  return senderCountry === 'NL' && receiverCountry === 'NL' ? 'local' : 'international';
+}
+
+/** DHL-I-0007 / DHL-L-0012: next number after the highest existing one for that scope. */
+export function nextShipmentNo(scope: Scope, existing: string[]): string {
+  const prefix = scope === 'local' ? 'DHL-L-' : 'DHL-I-';
+  const max = existing
+    .filter((no) => no.startsWith(prefix))
+    .map((no) => Number(no.slice(prefix.length)))
+    .filter(Number.isFinite)
+    .reduce((a, b) => Math.max(a, b), 0);
+  return `${prefix}${String(max + 1).padStart(4, '0')}`;
+}
+
+const positive = z.coerce.number().positive();
+
+// Transport request from a sending service (Novelty Goods, Warehouse, PRINTZ) or entered by the DHL planner
+export const createShipmentSchema = z
+  .object({
+    senderId: z.coerce.number().int().positive(),
+    receiverId: z.coerce.number().int().positive(),
+    sourceOrderNo: z.string().trim().min(1, 'Order number is required').max(40),
+    priority: z.enum(PRIORITIES).default('B2C'),
+    lengthCm: positive,
+    widthCm: positive,
+    heightCm: positive,
+    weightKg: positive,
+    plannedPickupAt: z.coerce.date().optional(),
+    eta: z.coerce.date().optional(),
+    lines: z
+      .array(z.object({ sku: z.string().trim().min(1), quantity: z.coerce.number().int().positive() }))
+      .min(1, 'Add at least one item'),
+  })
+  .refine((v) => v.senderId !== v.receiverId, { message: 'Sender and receiver must be different' });

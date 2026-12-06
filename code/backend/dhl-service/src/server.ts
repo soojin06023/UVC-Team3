@@ -4,6 +4,7 @@ import cors from 'cors';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shipmentsRouter } from './routes/shipments.js';
+import { partiesRouter } from './routes/parties.js';
 import { statusFeedRouter } from './routes/statusFeed.js';
 import { errorHandler } from './middleware/errorHandling.js';
 
@@ -23,6 +24,7 @@ app.get('/health', (_req, res) => {
 });
 
 app.use('/shipments', shipmentsRouter);
+app.use('/parties', partiesRouter);
 app.use('/status-feed', statusFeedRouter);
 
 // DHL planner screen: International and Local (Netherlands) tabs

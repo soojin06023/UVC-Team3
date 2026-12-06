@@ -24,6 +24,7 @@ Open **http://localhost:4002** for the planner screen. With Docker Compose (from
 
 ## The planner screen
 
+- **+ New shipment** receives a transport request: pick sender and receiver, order number, priority, size, weight, dates and items. The screen shows whether it becomes International or Local, and it is registered as *Booked* with the next number (e.g. `DHL-L-0006`).
 - Two tabs: **International** (`DHL-I-nnnn`) and **Local (Netherlands)** (`DHL-L-nnnn`), each with its number of shipments.
 - Per row: sender → receiver, order number of the other service, priority (B2B first), status, ETA (red when late) and the last tracking event.
 - **Next step** moves a shipment along the normal flow: Booked → Picked up → In transit → Out for delivery → Delivered.
@@ -52,6 +53,8 @@ Any status can be set from any other (so the demo can jump ahead), except `HELD_
 | --- | --- | --- |
 | `GET` | `/health` | `{ status: "ok" }` |
 | `GET` | `/shipments?scope=international\|local&status=…` | List shipments, B2B first |
+| `POST` | `/shipments` | Register a shipment (transport request): `{ senderId, receiverId, sourceOrderNo, priority?, lengthCm, widthCm, heightCm, weightKg, plannedPickupAt?, eta?, lines: [{ sku, quantity }] }`. Scope and number are set automatically: both parties in NL → `DHL-L-nnnn`, otherwise `DHL-I-nnnn`. Returns 201 |
+| `GET` | `/parties` | Senders and receivers to choose from |
 | `GET` | `/shipments/:shipmentNo` | One shipment with lines, tracking events and incidents |
 | `PATCH` | `/shipments/:shipmentNo` | Change planning: `{ eta?, plannedPickupAt?, priority? }` |
 | `POST` | `/shipments/:shipmentNo/status` | Set a status: `{ status, location?, note? }` |
@@ -63,6 +66,6 @@ Errors are JSON: `{ "error": "..." }` with 400 (invalid input), 404 (unknown shi
 ## Tests
 
 ```bash
-npm test           # unit tests (Vitest) for the status rules and input validation
-npm run test:api   # smoke test against a running, seeded server (changes DHL-L-0001; reseed after)
+npm test           # unit tests (Vitest) for the status rules, numbering and input validation
+npm run test:api   # smoke test against a running, seeded server (adds a shipment and changes DHL-L-0001; reseed after)
 ```

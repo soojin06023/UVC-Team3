@@ -5,7 +5,7 @@ const STATUSES = ['BOOKED', 'PICKED_UP', 'IN_TRANSIT', 'HELD_AT_CUSTOMS', 'OUT_F
 const NEXT = { BOOKED: 'PICKED_UP', PICKED_UP: 'IN_TRANSIT', IN_TRANSIT: 'OUT_FOR_DELIVERY', HELD_AT_CUSTOMS: 'IN_TRANSIT', OUT_FOR_DELIVERY: 'DELIVERED', FAILED: 'OUT_FOR_DELIVERY' };
 const REFRESH_MS = 10_000;
 
-const state = { scope: 'international', status: '', openShipment: null };
+const state = { scope: 'international', status: '', openShipment: null, highlight: null };
 
 const $ = (sel) => document.querySelector(sel);
 const label = (s) => s.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
@@ -63,7 +63,7 @@ function renderRows(shipments) {
         .join('');
       const next = NEXT[s.status];
       return `
-        <tr data-no="${esc(s.shipmentNo)}">
+        <tr data-no="${esc(s.shipmentNo)}" class="${s.shipmentNo === state.highlight ? 'new' : ''}">
           <td class="no">${esc(s.shipmentNo)}${s.incidents.length ? ' ⚠️' : ''}</td>
           <td>${esc(s.sender.name)} → ${esc(s.receiver.name)}<div class="sub">${esc(s.sender.country)} → ${esc(s.receiver.country)}</div></td>
           <td>${esc(s.sourceOrderNo)}<div class="sub">${s._count.lines} line(s), ${s.weightKg} kg</div></td>
@@ -103,6 +103,102 @@ async function advance(shipmentNo) {
     showMessage(err.message, 'error');
   }
   await refresh();
+}
+
+// ---------- New shipment (receive a transport request) ----------
+
+let parties = [];
+
+function lineRow() {
+  return `<div class="line-row">
+    <input name="sku" placeholder="SKU, e.g. MUG-RED" required />
+    <input name="quantity" type="number" min="1" value="1" required />
+    <button type="button" class="secondary" data-remove-line title="Remove">×</button>
+  </div>`;
+}
+
+async function openNewShipment() {
+  state.openShipment = null;
+  try {
+    parties = await api('parties');
+  } catch (err) {
+    return showMessage(err.message, 'error');
+  }
+  const partyOptions = parties.map((p) => `<option value="${p.id}">${esc(p.name)} (${esc(p.country)}, ${esc(p.role)})</option>`).join('');
+  $('#detail-body').innerHTML = `
+    <h2>New shipment</h2>
+    <p class="sub">Register a transport request from a sending service. It starts as Booked.</p>
+    <form id="new-form">
+      <label>Sender <select name="senderId" required>${partyOptions}</select></label>
+      <label>Receiver <select name="receiverId" required>${partyOptions}</select></label>
+      <div class="scope-hint" id="scope-hint"></div>
+      <div class="row-2">
+        <label>Order number <input name="sourceOrderNo" placeholder="SUP-0103, WH-0413, PRZ-0032" required /></label>
+        <label>Priority <select name="priority"><option>B2B</option><option selected>B2C</option></select></label>
+      </div>
+      <div class="row-3">
+        <label>Length (cm) <input name="lengthCm" type="number" min="0.1" step="0.1" required /></label>
+        <label>Width (cm) <input name="widthCm" type="number" min="0.1" step="0.1" required /></label>
+        <label>Height (cm) <input name="heightCm" type="number" min="0.1" step="0.1" required /></label>
+      </div>
+      <label>Weight (kg) <input name="weightKg" type="number" min="0.01" step="0.01" required /></label>
+      <div class="row-2">
+        <label>Planned pickup <input name="plannedPickupAt" type="datetime-local" /></label>
+        <label>ETA <input name="eta" type="datetime-local" /></label>
+      </div>
+      <label>Items</label>
+      <div id="lines">${lineRow()}</div>
+      <button type="button" class="secondary" id="add-line">+ Add item</button>
+      <button class="primary" type="submit">Register shipment</button>
+    </form>`;
+  $('#detail').hidden = false;
+
+  const form = $('#new-form');
+  const receiver = form.elements.receiverId;
+  if (parties[1]) receiver.value = String(parties[1].id);
+  const updateHint = () => {
+    const from = parties.find((p) => p.id === Number(form.elements.senderId.value));
+    const to = parties.find((p) => p.id === Number(receiver.value));
+    const local = from?.country === 'NL' && to?.country === 'NL';
+    $('#scope-hint').textContent = `This will be a ${local ? 'Local (Netherlands)' : 'International'} shipment.`;
+  };
+  form.addEventListener('change', updateHint);
+  updateHint();
+
+  $('#add-line').addEventListener('click', () => $('#lines').insertAdjacentHTML('beforeend', lineRow()));
+  $('#lines').addEventListener('click', (e) => {
+    if (e.target.dataset.removeLine !== undefined && $('#lines').children.length > 1) e.target.closest('.line-row').remove();
+  });
+
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(form);
+    const skus = f.getAll('sku');
+    const quantities = f.getAll('quantity');
+    const toIso = (v) => (v ? new Date(v).toISOString() : undefined);
+    const body = {
+      senderId: f.get('senderId'),
+      receiverId: f.get('receiverId'),
+      sourceOrderNo: f.get('sourceOrderNo'),
+      priority: f.get('priority'),
+      lengthCm: f.get('lengthCm'),
+      widthCm: f.get('widthCm'),
+      heightCm: f.get('heightCm'),
+      weightKg: f.get('weightKg'),
+      plannedPickupAt: toIso(f.get('plannedPickupAt')),
+      eta: toIso(f.get('eta')),
+      lines: skus.map((sku, i) => ({ sku, quantity: quantities[i] })),
+    };
+    try {
+      const created = await api('shipments', { method: 'POST', body: JSON.stringify(body) });
+      showMessage(`${created.shipmentNo} registered as Booked`);
+      state.highlight = created.shipmentNo;
+      selectTab(created.scope);
+      await openDetail(created.shipmentNo);
+    } catch (err) {
+      showMessage(err.message, 'error');
+    }
+  });
 }
 
 // ---------- Detail panel ----------
@@ -201,18 +297,19 @@ async function refresh(auto = false) {
 
 // ---------- Events ----------
 
-document.querySelectorAll('.tab').forEach((tab) =>
-  tab.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach((t) => {
-      t.classList.toggle('active', t === tab);
-      t.setAttribute('aria-selected', String(t === tab));
-    });
-    state.scope = tab.dataset.scope;
-    closeDetail();
-    fillStatusFilter();
-    loadShipments();
-  }),
-);
+function selectTab(scope) {
+  document.querySelectorAll('.tab').forEach((t) => {
+    t.classList.toggle('active', t.dataset.scope === scope);
+    t.setAttribute('aria-selected', String(t.dataset.scope === scope));
+  });
+  state.scope = scope;
+  closeDetail();
+  fillStatusFilter();
+  loadShipments();
+}
+
+document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => selectTab(tab.dataset.scope)));
+$('#new-shipment').addEventListener('click', openNewShipment);
 
 function fillStatusFilter() {
   const select = $('#status-filter');

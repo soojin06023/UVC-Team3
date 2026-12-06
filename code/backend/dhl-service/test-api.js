@@ -7,7 +7,7 @@
  * Then run: npm run test:api
  *
  * Targets http://localhost:$PORT (default 4002), or BASE_URL if set.
- * Note: it changes the status of DHL-L-0001; reseed afterwards to reset the demo data.
+ * Note: it adds a shipment and changes the status of DHL-L-0001; reseed afterwards to reset the demo data.
  */
 
 import 'dotenv/config';
@@ -42,6 +42,12 @@ check('GET /shipments?scope=international lists only international', intl.status
 
 const local = await request('GET', '/shipments?scope=local');
 check('GET /shipments?scope=local lists only local', local.status === 200 && local.data.every((s) => s.scope === 'local'), local.status);
+
+const created = await request('POST', '/shipments', {
+  senderId: 2, receiverId: 5, sourceOrderNo: 'WH-0999', lengthCm: 30, widthCm: 20, heightCm: 10, weightKg: 1,
+  lines: [{ sku: 'MUG-RED', quantity: 1 }],
+});
+check('POST /shipments registers a local shipment as BOOKED', created.status === 201 && created.data.scope === 'local' && created.data.status === 'BOOKED' && created.data.shipmentNo.startsWith('DHL-L-'), created);
 
 const customs = await request('POST', '/shipments/DHL-L-0001/status', { status: 'HELD_AT_CUSTOMS' });
 check('Local shipment cannot be held at customs → 409', customs.status === 409, customs);
