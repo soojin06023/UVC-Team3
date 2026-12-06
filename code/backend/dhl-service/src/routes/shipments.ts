@@ -34,7 +34,9 @@ shipmentsRouter.get(
         let auto = null;
         if (moves && s.incidents.length) auto = { waiting: true }; // open incident: waits for the planner
         else if (moves) auto = { remainingMs: Math.max(0, due.getTime() - now), totalMs: Math.max(1000, due.getTime() - start), next: nextStatus(s.status) };
-        return { ...s, auto };
+        // For the screen: how long ago a delivered/returned shipment finished (it then moves to "Completed")
+        const finishedAgoMs = FINAL_STATUSES.includes(s.status) ? now - (s.deliveredAt ?? lastUpdate).getTime() : null;
+        return { ...s, auto, finishedAgoMs };
       }),
     );
   }),

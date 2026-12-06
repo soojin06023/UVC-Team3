@@ -6,7 +6,7 @@ const NEXT = { BOOKED: 'PICKED_UP', PICKED_UP: 'IN_TRANSIT', IN_TRANSIT: 'OUT_FO
 const REFRESH_MS = 5_000;
 
 // Selected folder: scope → origin → destination (null = everything above it)
-const state = { scope: null, origin: null, destination: null, status: '', attention: false, openShipment: null, highlight: null, expanded: new Set(['international', 'local']), tree: null };
+const state = { scope: null, origin: null, destination: null, status: '', attention: false, completedOpen: true, openShipment: null, highlight: null, expanded: new Set(['international', 'local']), tree: null };
 const SCOPE_LABEL = { international: 'International', local: 'Local (Netherlands)' };
 
 const $ = (sel) => document.querySelector(sel);
@@ -180,9 +180,11 @@ function updateBars() {
     const total = Number(bar.dataset.total);
     const left = Math.max(0, Number(bar.dataset.remaining) - elapsed);
     bar.querySelector('.progress-fill').style.width = `${Math.min(100, 100 - (left / total) * 100)}%`;
-    bar.querySelector('.progress-label').textContent = left > 0 ? `next step in ${Math.ceil(left / 1000)} s` : 'moving…';
+    bar.querySelector('.progress-label').textContent = left > 0 ? `Next step in ${Math.ceil(left / 1000)} s` : 'Moving…';
     if (left <= 0) due = true;
   });
+  // A delivered shipment whose linger time is up moves down to Completed
+  if (lastList.some((s) => !shownCompleted.has(s.shipmentNo) && isCompleted(s))) drawRows();
   // Pick up the new status right after the server moved it (it checks every second)
   if (due && !refreshQueued) {
     refreshQueued = true;
@@ -197,37 +199,73 @@ function partyCell(p) {
   return `<td class="party" title="${esc(p.name)}\n${esc(p.address)} (${esc(p.country)})"><div class="party-name">${esc(p.name)}</div><div class="sub">${esc(city)}, ${esc(p.country)}</div></td>`;
 }
 
+// ---------- Shipment table: Ongoing on top, Completed below ----------
+// A delivered (or returned) shipment stays among the ongoing ones for LINGER_MS, so you see it arrive,
+// then moves to the Completed section.
+
+const LINGER_MS = 6000;
+let lastList = [];
+
+const finishedFor = (s) => (s.finishedAgoMs ?? -1) + (performance.now() - barsFetchedAt);
+const isCompleted = (s) => s.finishedAgoMs !== null && s.finishedAgoMs !== undefined && finishedFor(s) >= LINGER_MS;
+
+function rowHtml(s, completed) {
+  const last = s.events[0];
+  const late = s.eta && !s.deliveredAt && new Date(s.eta) < new Date();
+  const lingering = !completed && s.finishedAgoMs !== null && s.finishedAgoMs !== undefined;
+  const options = statusesFor(s.scope)
+    .map((st) => `<option value="${st}" ${st === s.status ? 'selected' : ''}>${label(st)}</option>`)
+    .join('');
+  const next = NEXT[s.status];
+  const classes = [s.shipmentNo === state.highlight ? 'new' : '', completed ? 'completed' : '', lingering ? 'lingering' : '', completed && justMoved.has(s.shipmentNo) ? 'arrived' : ''];
+  return `
+    <tr data-no="${esc(s.shipmentNo)}" class="${classes.join(' ')}">
+      <td class="no">${esc(s.shipmentNo)}${s.incidents.length ? ' ⚠️' : ''}</td>
+      ${partyCell(s.sender)}
+      ${partyCell(s.receiver)}
+      <td class="nowrap">${esc(s.sourceOrderNo)} <span class="prio ${esc(s.priority)}" title="Priority">${esc(s.priority)}</span><div class="sub">${s._count.lines} line(s), ${s.weightKg} kg</div></td>
+      <td><span class="badge ${esc(s.status)}">${label(s.status)}</span>${lingering ? '<div class="linger-note">Moving to Completed…</div>' : progressBar(s)}</td>
+      <td class="nowrap ${late ? 'late' : ''}">${fmt(s.eta)}</td>
+      <td class="last" title="${esc(last?.location ?? '')}">${last ? `<div class="nowrap">${fmt(last.occurredAt)}</div><div class="sub cut">${esc(last.location)}</div>` : '–'}</td>
+      <td>
+        <div class="actions" data-stop>
+          <select data-action="set">${options}</select>
+          ${s.incidents.length
+            ? `<button class="primary resolve-btn" data-action="resolve" title="Resolve the open ${esc(s.incidents.map((i) => i.type).join(', '))} incident">Resolve incident</button>`
+            : `<button class="primary" data-action="advance" ${next ? '' : 'disabled'} title="${next ? `Move to ${label(next)}` : 'No next step'}">Next step</button>`}
+        </div>
+      </td>
+    </tr>`;
+}
+
+const justMoved = new Set();
+let shownCompleted = new Set();
+let lingeringShown = new Set();
+
 function renderRows(shipments) {
   barsFetchedAt = performance.now();
-  $('#empty').hidden = shipments.length > 0;
-  $('#rows').innerHTML = shipments
-    .map((s) => {
-      const last = s.events[0];
-      const late = s.eta && !s.deliveredAt && new Date(s.eta) < new Date();
-      const options = statusesFor(s.scope)
-        .map((st) => `<option value="${st}" ${st === s.status ? 'selected' : ''}>${label(st)}</option>`)
-        .join('');
-      const next = NEXT[s.status];
-      return `
-        <tr data-no="${esc(s.shipmentNo)}" class="${s.shipmentNo === state.highlight ? 'new' : ''}">
-          <td class="no">${esc(s.shipmentNo)}${s.incidents.length ? ' ⚠️' : ''}</td>
-          ${partyCell(s.sender)}
-          ${partyCell(s.receiver)}
-          <td class="nowrap">${esc(s.sourceOrderNo)} <span class="prio ${esc(s.priority)}" title="Priority">${esc(s.priority)}</span><div class="sub">${s._count.lines} line(s), ${s.weightKg} kg</div></td>
-          <td><span class="badge ${esc(s.status)}">${label(s.status)}</span>${progressBar(s)}</td>
-          <td class="nowrap ${late ? 'late' : ''}">${fmt(s.eta)}</td>
-          <td class="last" title="${esc(last?.location ?? '')}">${last ? `<div class="nowrap">${fmt(last.occurredAt)}</div><div class="sub cut">${esc(last.location)}</div>` : '–'}</td>
-          <td>
-            <div class="actions" data-stop>
-              <select data-action="set">${options}</select>
-              ${s.incidents.length
-                ? `<button class="primary resolve-btn" data-action="resolve" title="Resolve the open ${esc(s.incidents.map((i) => i.type).join(', '))} incident">Resolve incident</button>`
-                : `<button class="primary" data-action="advance" ${next ? '' : 'disabled'} title="${next ? `Move to ${label(next)}` : 'No next step'}">Next step</button>`}
-            </div>
-          </td>
-        </tr>`;
-    })
-    .join('');
+  lastList = shipments;
+  drawRows();
+}
+
+/** Draws both sections from the last fetched list (also called when a delivered shipment's linger time is up). */
+function drawRows() {
+  const ongoing = lastList.filter((s) => !isCompleted(s));
+  const completed = lastList.filter(isCompleted).sort((a, b) => a.finishedAgoMs - b.finishedAgoMs); // most recent first
+  // Rows that were lingering in Ongoing and now moved down get a short highlight
+  justMoved.clear();
+  for (const s of completed) if (lingeringShown.has(s.shipmentNo)) justMoved.add(s.shipmentNo);
+  shownCompleted = new Set(completed.map((s) => s.shipmentNo));
+  lingeringShown = new Set(ongoing.filter((s) => s.finishedAgoMs !== null && s.finishedAgoMs !== undefined).map((s) => s.shipmentNo));
+
+  $('#empty').hidden = lastList.length > 0;
+  $('#rows').innerHTML =
+    `<tr class="section"><td colspan="8">Ongoing <span class="count">${ongoing.length}</span></td></tr>` +
+    (ongoing.length ? ongoing.map((s) => rowHtml(s, false)).join('') : '<tr class="section-empty"><td colspan="8">No ongoing shipments here.</td></tr>') +
+    (completed.length
+      ? `<tr class="section completed-head" data-toggle-completed><td colspan="8"><span class="caret">${state.completedOpen ? '▾' : '▸'}</span> Completed (delivered or returned) <span class="count">${completed.length}</span></td></tr>` +
+        (state.completedOpen ? completed.map((s) => rowHtml(s, true)).join('') : '')
+      : '');
   updateBars();
 }
 
@@ -574,6 +612,11 @@ $('#rows').addEventListener('change', (e) => {
 $('#rows').addEventListener('click', (e) => {
   const row = e.target.closest('tr');
   if (!row) return;
+  if (row.matches('[data-toggle-completed]')) {
+    state.completedOpen = !state.completedOpen;
+    return drawRows();
+  }
+  if (!row.dataset.no) return;
   if (e.target.dataset.action === 'advance') return advance(row.dataset.no);
   if (e.target.dataset.action === 'resolve') return resolveOpenIncidents(row.dataset.no);
   if (e.target.closest('[data-stop]')) return; // clicks on the dropdown shouldn't open the panel

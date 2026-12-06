@@ -151,3 +151,16 @@ button.resolve-btn { background: #8a1c1c; white-space: nowrap; }
 .node .dot.orange { background: #f08c00; }
 .node .dot.green { background: #22a447; }
 .node .late { color: #9a4b00; font-size: 11px; font-weight: 600; }
+
+/* ---------- Ongoing / Completed sections ---------- */
+.shipments tr.section td { background: #fafafa; font-weight: 700; font-size: 13px; color: #444; padding: 8px 9px; border-top: 2px solid var(--line); }
+.shipments tr.section:hover { background: none; }
+.shipments tr.completed-head { cursor: pointer; }
+.shipments tr.completed-head .caret { color: var(--muted); font-size: 11px; margin-right: 4px; }
+.shipments tr.section-empty td { color: var(--muted); font-size: 13px; }
+.shipments tr.completed td { color: #777; }
+.shipments tr.completed .badge, .shipments tr.completed .prio { opacity: 0.75; }
+.shipments tr.lingering { background: #effaf2; }
+.linger-note { margin-top: 6px; font-size: 11px; color: #1b7a35; font-weight: 600; }
+.shipments tr.arrived { animation: arrive 1.5s ease-out; }
+@keyframes arrive { from { background: #dcf5e3; transform: translateY(-6px); } to { background: transparent; transform: none; } }

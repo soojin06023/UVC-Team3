@@ -29,7 +29,7 @@ Open **http://localhost:4002** for the planner screen. With Docker Compose (from
 ## The planner screen
 
 - **Auto-processing** switch and speed (top right): shipments move on by themselves, or pause it and do everything by hand.
-- A **progress bar** under each status fills up until auto-processing moves that shipment on ("next step in 12 s"). It restarts when you change the shipment by hand, shows "Waiting for planner" while an incident is open, and disappears when auto-processing is paused. Shipments that were already there when auto-processing started get their first step spread over half to one step, so they don't all change at once.
+- A **progress bar** under each status fills up until auto-processing moves that shipment on ("Next step in 12 s"). It restarts when you change the shipment by hand, shows "Waiting for planner" while an incident is open, and disappears when auto-processing is paused. Shipments that were already there when auto-processing started get their first step spread over half to one step, so they don't all change at once.
 - **Simulate incoming request** pretends Novelty Goods, the Warehouse or PRINTZ sent a transport request, for demos before those services exist.
 - **+ New shipment** receives a transport request: pick sender and receiver, order number, priority, size, weight, dates and items. The screen shows whether it becomes International or Local, and it is registered as *Booked* with the next number (e.g. `DHL-L-0006`).
 - An **overall status light** next to *+ New shipment* (right side) shows at a glance if something is wrong: **green** = all shipments on track, **orange** = shipments past their ETA or a connected service (control tower, source) unreachable, **red** (pulsing) = open incidents. It says what's wrong ("2 open incidents · 1 shipment late"). Click it to show only the shipments that need attention, in the selected folder; click again for all. The folders in the tree have the same coloured dot.
@@ -40,6 +40,7 @@ Open **http://localhost:4002** for the planner screen. With Docker Compose (from
 - The status dropdown sets any status directly, e.g. *Held at customs* or *Failed* to show an incident.
 - Click a row for the details: contents, a status form with location and note, planning (ETA, planned pickup, priority), incidents (report an exception, resolve it) and the full tracking history.
 - The list refreshes every 5 seconds, so automatic and outside changes show up by themselves.
+- The table has two sections: **Ongoing** on top and **Completed** (delivered or returned) below, most recent first. A shipment that gets delivered stays in Ongoing for 6 seconds (green, "Moving to Completed…") so you see it arrive, then moves down. Click the Completed header to fold it.
 - At the bottom: which services DHL pulls from and whether the control tower push works.
 
 ## Statuses
