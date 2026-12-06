@@ -3,7 +3,7 @@
 
 const STATUSES = ['BOOKED', 'PICKED_UP', 'IN_TRANSIT', 'HELD_AT_CUSTOMS', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED', 'RETURNED'];
 const NEXT = { BOOKED: 'PICKED_UP', PICKED_UP: 'IN_TRANSIT', IN_TRANSIT: 'OUT_FOR_DELIVERY', HELD_AT_CUSTOMS: 'IN_TRANSIT', OUT_FOR_DELIVERY: 'DELIVERED', FAILED: 'OUT_FOR_DELIVERY' };
-const REFRESH_MS = 10_000;
+const REFRESH_MS = 5_000;
 
 const state = { scope: 'international', status: '', openShipment: null, highlight: null };
 
@@ -104,6 +104,58 @@ async function advance(shipmentNo) {
   }
   await refresh();
 }
+
+// ---------- Automation, intake and control tower ----------
+
+async function loadAutomation() {
+  try {
+    const a = await api('automation');
+    $('#auto-enabled').checked = a.autoProcessing.enabled;
+    const step = String(a.autoProcessing.stepSeconds);
+    if (![...$('#auto-step').options].some((o) => o.value === step)) $('#auto-step').insertAdjacentHTML('beforeend', `<option value="${step}">${step} s</option>`);
+    $('#auto-step').value = step;
+
+    const sources = a.intake.sources.length
+      ? a.intake.sources.map((src) => {
+          const r = a.intake.lastRun?.results.find((x) => x.source === src);
+          return `<span class="${r && !r.ok ? 'bad' : ''}">${esc(src)}${r ? (r.ok ? ' ✓' : ` ✗ ${esc(r.error)}`) : ''}</span>`;
+        }).join(', ')
+      : 'none configured (other services can push to POST /transport-requests)';
+    const ct = a.controlTower;
+    const push = ct.url
+      ? `pushing to ${esc(ct.url)}${ct.lastPush ? (ct.lastPush.ok ? ' ✓' : ` <span class="bad">✗ ${esc(ct.lastPush.error)}</span>`) : ''}`
+      : 'push off (set CONTROL_TOWER_URL)';
+    $('#connections').innerHTML = `
+      <div><strong>Incoming from services:</strong> ${sources}</div>
+      <div><strong>Control tower:</strong> ${push} · pull feed at <code>GET /status-feed</code></div>`;
+  } catch {
+    /* automation info is optional on the screen */
+  }
+}
+
+async function saveAutomation(changes) {
+  try {
+    await api('automation', { method: 'PUT', body: JSON.stringify(changes) });
+    showMessage(changes.enabled === false ? 'Auto-processing paused' : 'Auto-processing on');
+  } catch (err) {
+    showMessage(err.message, 'error');
+  }
+  loadAutomation();
+}
+
+$('#auto-enabled').addEventListener('change', (e) => saveAutomation({ enabled: e.target.checked }));
+$('#auto-step').addEventListener('change', (e) => e.target.blur() || saveAutomation({ stepSeconds: Number(e.target.value), enabled: $('#auto-enabled').checked }));
+
+$('#simulate').addEventListener('click', async () => {
+  try {
+    const s = await api('transport-requests/simulate', { method: 'POST', body: '{}' });
+    showMessage(`${s.shipmentNo} received from ${s.sender.name} (order ${s.sourceOrderNo})`);
+    state.highlight = s.shipmentNo;
+    selectTab(s.scope);
+  } catch (err) {
+    showMessage(err.message, 'error');
+  }
+});
 
 // ---------- New shipment (receive a transport request) ----------
 
@@ -253,8 +305,17 @@ function renderDetail(s) {
 
     <h3>Incidents</h3>
     ${s.incidents.length ? s.incidents.map((i) => `
-      <div class="incident ${esc(i.status)}"><strong>${label(i.type)}</strong> at ${esc(i.location)} · ${esc(i.status)}
+      <div class="incident ${esc(i.status)}"><strong>${label(i.type)}</strong> (${esc(i.effect)}) at ${esc(i.location)} · ${esc(i.status)}
+        ${i.status === 'open' ? `<button class="secondary resolve" data-incident="${i.id}">Resolve</button>` : ''}
         <div class="sub">Reported ${fmt(i.reportedAt)}${i.resolvedAt ? `, resolved ${fmt(i.resolvedAt)}` : ''}</div></div>`).join('') : '<p class="sub">None</p>'}
+    <form id="incident-form" class="incident-form">
+      <div class="row-3">
+        <label>Exception <select name="type">${['damage', 'delay', 'capacity', 'failed', ...(s.scope === 'international' ? ['customs'] : [])].map((t) => `<option value="${t}">${label(t)}</option>`).join('')}</select></label>
+        <label>Effect <select name="effect">${['time', 'quality', 'amount'].map((e) => `<option value="${e}">${label(e)}</option>`).join('')}</select></label>
+        <label>Location <input name="location" placeholder="Optional" /></label>
+      </div>
+      <button class="secondary" type="submit">Report exception</button>
+    </form>
 
     <h3>Tracking history</h3>
     <ul class="timeline">
@@ -265,6 +326,33 @@ function renderDetail(s) {
     ev.preventDefault();
     const f = new FormData(ev.target);
     await setStatus(s.shipmentNo, f.get('status'), f.get('location').trim(), f.get('note').trim());
+  });
+
+  $('#detail-body').querySelectorAll('.resolve').forEach((btn) =>
+    btn.addEventListener('click', async () => {
+      try {
+        await api(`shipments/${encodeURIComponent(s.shipmentNo)}/incidents/${btn.dataset.incident}/resolve`, { method: 'POST', body: '{}' });
+        showMessage(`Incident on ${s.shipmentNo} resolved`);
+      } catch (err) {
+        showMessage(err.message, 'error');
+      }
+      await refresh();
+    }),
+  );
+
+  $('#incident-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    try {
+      await api(`shipments/${encodeURIComponent(s.shipmentNo)}/incidents`, {
+        method: 'POST',
+        body: JSON.stringify({ type: f.get('type'), effect: f.get('effect'), ...(f.get('location').trim() ? { location: f.get('location').trim() } : {}) }),
+      });
+      showMessage(`Exception reported on ${s.shipmentNo}`);
+    } catch (err) {
+      showMessage(err.message, 'error');
+    }
+    await refresh();
   });
 
   $('#plan-form').addEventListener('submit', async (ev) => {
@@ -292,6 +380,7 @@ function closeDetail() {
 // auto = true for the timed refresh: then the panel isn't re-rendered while someone is typing in it
 async function refresh(auto = false) {
   await loadShipments();
+  loadAutomation();
   if (state.openShipment && !(auto && $('#detail').contains(document.activeElement))) await openDetail(state.openShipment);
 }
 
@@ -324,6 +413,7 @@ $('#status-filter').addEventListener('change', (e) => {
 
 $('#rows').addEventListener('change', (e) => {
   if (e.target.dataset.action !== 'set') return;
+  e.target.blur();
   setStatus(e.target.closest('tr').dataset.no, e.target.value);
 });
 
@@ -339,6 +429,7 @@ $('#close-detail').addEventListener('click', closeDetail);
 
 fillStatusFilter();
 loadShipments();
+loadAutomation();
 // Picks up changes made elsewhere (another browser, the API, a reseed)
 setInterval(() => {
   const busy = document.activeElement && document.activeElement.tagName === 'SELECT';

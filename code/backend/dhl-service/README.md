@@ -2,7 +2,11 @@
 
 The DHL service of the control tower. It holds DHL shipments, split into **International** and **Local (Netherlands)**, and has a planner screen where every shipment can be seen and changed.
 
-Changing shipments by hand is what makes the demo work: instead of waiting two weeks for a package to arrive, you move it to the next step yourself. Every change is stored as a tracking event, so other services can pick it up from `GET /status-feed`.
+How shipments flow through DHL:
+
+1. **In:** other services (Novelty Goods, Warehouse, PRINTZ, …) send a transport request. They push it to `POST /transport-requests`, or DHL pulls it from them (`SOURCE_SERVICES`). DHL registers it as *Booked* and gives it a tracking number.
+2. **Processing:** auto-processing moves each shipment to the next status by itself, at demo speed (every 30 s by default). International shipments are sometimes held at customs. The planner can pause this and change any shipment by hand. In the demo you don't have to wait two weeks for a package.
+3. **Out:** every change is stored as a tracking event and passed to the control tower: pushed to `CONTROL_TOWER_URL` when it's set, and always available at `GET /status-feed`.
 
 The data model follows the DHL ERD in the design document: `Party`, `Shipment`, `ShipmentLine`, `TrackingEvent` and `Incident`. The statuses follow the DHL activity diagram.
 
@@ -24,13 +28,16 @@ Open **http://localhost:4002** for the planner screen. With Docker Compose (from
 
 ## The planner screen
 
+- **Auto-processing** switch and speed (top right): shipments move on by themselves, or pause it and do everything by hand.
+- **Simulate incoming request** pretends Novelty Goods, the Warehouse or PRINTZ sent a transport request, for demos before those services exist.
 - **+ New shipment** receives a transport request: pick sender and receiver, order number, priority, size, weight, dates and items. The screen shows whether it becomes International or Local, and it is registered as *Booked* with the next number (e.g. `DHL-L-0006`).
 - Two tabs: **International** (`DHL-I-nnnn`) and **Local (Netherlands)** (`DHL-L-nnnn`), each with its number of shipments.
 - Per row: sender → receiver, order number of the other service, priority (B2B first), status, ETA (red when late) and the last tracking event.
 - **Next step** moves a shipment along the normal flow: Booked → Picked up → In transit → Out for delivery → Delivered.
 - The status dropdown sets any status directly, e.g. *Held at customs* or *Failed* to show an incident.
-- Click a row for the details: contents, a status form with location and note, planning (ETA, planned pickup, priority), incidents and the full tracking history.
-- The list refreshes every 10 seconds, so changes made elsewhere show up too.
+- Click a row for the details: contents, a status form with location and note, planning (ETA, planned pickup, priority), incidents (report an exception, resolve it) and the full tracking history.
+- The list refreshes every 5 seconds, so automatic and outside changes show up by themselves.
+- At the bottom: which services DHL pulls from and whether the control tower push works.
 
 ## Statuses
 
@@ -59,9 +66,68 @@ Any status can be set from any other (so the demo can jump ahead), except `HELD_
 | `PATCH` | `/shipments/:shipmentNo` | Change planning: `{ eta?, plannedPickupAt?, priority? }` |
 | `POST` | `/shipments/:shipmentNo/status` | Set a status: `{ status, location?, note? }` |
 | `POST` | `/shipments/:shipmentNo/advance` | Move to the next step of the normal flow |
+| `POST` | `/transport-requests` | Another service asks DHL to ship an order (see below). Returns the shipment: 201 when new, 200 when that order was already registered |
+| `POST` | `/transport-requests/pull` | Pull from `SOURCE_SERVICES` now, instead of waiting for the next round |
+| `POST` | `/transport-requests/simulate` | Demo: register a random request as if another service sent it (off with `DEMO_MODE=false`) |
+| `POST` | `/shipments/:shipmentNo/incidents` | Report a transport exception: `{ type: customs\|damage\|delay\|failed\|capacity, effect: time\|quality\|amount, location? }` |
+| `POST` | `/shipments/:shipmentNo/incidents/:id/resolve` | Resolve an incident |
+| `GET` / `PUT` | `/automation` | Auto-processing settings `{ enabled, stepSeconds }`, intake and control tower status |
 | `GET` | `/status-feed?since=<ISO time>` | All status changes after `since`, plus open incidents and `serverTime` (pass it as `since` next time) |
 
 Errors are JSON: `{ "error": "..." }` with 400 (invalid input), 404 (unknown shipment) or 409 (status change not allowed).
+
+## Working with the other services
+
+### Transport request (in)
+
+```json
+{
+  "orderNo": "WH-0413",
+  "priority": "B2C",
+  "sender":   { "name": "Gifts-4-U Warehouse", "address": "Havenweg 12, Vlissingen", "country": "NL" },
+  "receiver": { "name": "S. Jansen", "address": "Oudegracht 140, Utrecht", "country": "NL" },
+  "package":  { "lengthCm": 30, "widthCm": 20, "heightCm": 10, "weightKg": 1.5 },
+  "lines":    [{ "sku": "MUG-RED", "quantity": 2 }],
+  "eta": "2026-12-08T12:00:00Z"
+}
+```
+
+`priority`, `eta`, `plannedPickupAt` and the parties' `role` and `contactPhone` are optional. The sizes may also be sent at the top level (`lengthCm`, …) and `sourceOrderNo` may be used instead of `orderNo`. Both parties in NL → Local (`DHL-L-nnnn`), otherwise International (`DHL-I-nnnn`). Without an ETA, DHL sets one: 1 day locally, 10 days internationally.
+
+**Push:** the service calls `POST /transport-requests` with this body.
+**Pull:** put the service's base URL in `SOURCE_SERVICES`. DHL calls `GET <url>/transport-requests` (a list of these objects) every `INTAKE_INTERVAL_SECONDS`. An order is only registered once.
+
+### Status back to the sending service (out)
+
+Give a source an order prefix, e.g. `SOURCE_SERVICES=SUP=http://novelty-goods:4005,WH=http://warehouse-service:4004`. Then every status change of an order with that prefix is sent back to that service:
+
+`POST <url>/transport-requests/<orderNo>/status` with `{ shipmentNo, status, location, occurredAt }`
+
+*Booked* gives the sender its tracking number, *Picked up* confirms the handover (Novelty Goods: `pickupStatus` Collected) and *Delivered* tells it the goods arrived. The endpoint is optional for the other service: if it isn't there, DHL just carries on.
+
+### Control tower (out)
+
+With `CONTROL_TOWER_URL` set, every registration and status change is POSTed there:
+
+```json
+{ "service": "dhl", "type": "shipment.status_changed", "shipmentNo": "DHL-I-0002", "scope": "international",
+  "status": "HELD_AT_CUSTOMS", "location": "Schiphol customs", "occurredAt": "…", "sourceOrderNo": "SUP-0102",
+  "priority": "B2B", "eta": "…", "incident": { "type": "customs", "effect": "time" }, "changedBy": "auto" }
+```
+
+`type` is `shipment.registered`, `shipment.status_changed`, `shipment.incident` or `shipment.incident_resolved`; `changedBy` is `intake`, `auto` or `planner`. A failed push is logged and never blocks DHL. The control tower can also pull `GET /status-feed?since=…`.
+
+### Settings (.env)
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `CONTROL_TOWER_URL` | – | Where updates are pushed |
+| `SOURCE_SERVICES` | – | Comma-separated base URLs DHL pulls transport requests from, optionally with an order prefix (`WH=http://…`) to send status updates back |
+| `INTAKE_INTERVAL_SECONDS` | 15 | How often it pulls |
+| `AUTO_PROCESS` | true | Auto-processing on at start |
+| `AUTO_STEP_SECONDS` | 30 | Time in each status before it moves on |
+| `AUTO_CUSTOMS_CHANCE` | 0.3 | Chance an international shipment is held at customs |
+| `DEMO_MODE` | true | Enables the Simulate button |
 
 ## Tests
 

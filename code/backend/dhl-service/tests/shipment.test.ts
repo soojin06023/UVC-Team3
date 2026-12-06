@@ -1,8 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import {
   checkStatusChange,
+  autoNextStatus,
   createShipmentSchema,
+  defaultEta,
   incidentFor,
+  incidentSchema,
+  locationFor,
+  parseSource,
+  sourceForOrder,
+  roleFromOrderNo,
+  transportRequestSchema,
   nextShipmentNo,
   nextStatus,
   scopeFor,
@@ -118,5 +126,89 @@ describe('registering a shipment', () => {
 
   it('rejects the same sender and receiver', () => {
     expect(createShipmentSchema.safeParse({ ...valid, receiverId: 2 }).success).toBe(false);
+  });
+});
+
+describe('transport requests from other services', () => {
+  const nested = {
+    orderNo: 'WH-0500',
+    sender: { name: 'Gifts-4-U Warehouse', address: 'Havenweg 12, Vlissingen', country: 'nl' },
+    receiver: { name: 'K. Visser', address: 'Markt 1, Goes', country: 'NL' },
+    package: { lengthCm: 30, widthCm: 20, heightCm: 10, weightKg: 2 },
+    lines: [{ sku: 'MUG-RED', quantity: 2 }],
+  };
+
+  it('accepts a request with a package object, and upper-cases the country', () => {
+    const r = transportRequestSchema.safeParse(nested);
+    expect(r.success && r.data.sender.country).toBe('NL');
+  });
+
+  it('also accepts the flat shape with sourceOrderNo and sizes at the top level', () => {
+    const { orderNo, package: p, ...rest } = nested;
+    const r = transportRequestSchema.safeParse({ ...rest, sourceOrderNo: orderNo, ...p });
+    expect(r.success && r.data.orderNo).toBe('WH-0500');
+    expect(r.success && r.data.package.weightKg).toBe(2);
+  });
+
+  it('rejects a request without a receiver', () => {
+    const { receiver: _r, ...rest } = nested;
+    expect(transportRequestSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('knows the sending service from the order number', () => {
+    expect(roleFromOrderNo('SUP-0101')).toBe('supplier');
+    expect(roleFromOrderNo('WH-0410')).toBe('warehouse');
+    expect(roleFromOrderNo('PRZ-0030')).toBe('printz');
+  });
+
+  it('gives a default ETA of 1 day locally and 10 days internationally', () => {
+    const from = new Date('2026-12-01T12:00:00Z');
+    expect(defaultEta('local', from).toISOString()).toBe('2026-12-02T12:00:00.000Z');
+    expect(defaultEta('international', from).toISOString()).toBe('2026-12-11T12:00:00.000Z');
+  });
+});
+
+describe('auto-processing', () => {
+  it('fills in a location per step', () => {
+    expect(locationFor('PICKED_UP', 'local', 'Havenweg 12, Vlissingen', 'Markt 1, Goes')).toBe('Vlissingen');
+    expect(locationFor('HELD_AT_CUSTOMS', 'international', 'x, Hong Kong', 'y, Vlissingen')).toBe('Schiphol customs');
+    expect(locationFor('DELIVERED', 'local', 'Havenweg 12, Vlissingen', 'Markt 1, Goes')).toBe('Goes');
+  });
+
+  it('can hold an international shipment at customs once', () => {
+    expect(autoNextStatus('international', 'IN_TRANSIT', false, 0.1, 0.3)).toBe('HELD_AT_CUSTOMS');
+    expect(autoNextStatus('international', 'IN_TRANSIT', true, 0.1, 0.3)).toBe('OUT_FOR_DELIVERY');
+  });
+
+  it('never sends a local shipment to customs', () => {
+    expect(autoNextStatus('local', 'IN_TRANSIT', false, 0, 1)).toBe('OUT_FOR_DELIVERY');
+  });
+
+  it('stops at Delivered', () => {
+    expect(autoNextStatus('local', 'DELIVERED', false, 0.5, 0.3)).toBeNull();
+  });
+});
+
+describe('source services', () => {
+  it('reads a plain URL and a URL with an order prefix', () => {
+    expect(parseSource('http://warehouse:4004/')).toEqual({ prefix: null, url: 'http://warehouse:4004' });
+    expect(parseSource('wh=http://warehouse:4004')).toEqual({ prefix: 'WH', url: 'http://warehouse:4004' });
+  });
+
+  it('sends status updates to the service the order belongs to', () => {
+    const sources = ['SUP=http://novelty:4005', 'WH=http://warehouse:4004', 'http://other:4010'];
+    expect(sourceForOrder(sources, 'SUP-0101')).toBe('http://novelty:4005');
+    expect(sourceForOrder(sources, 'WH-0410')).toBe('http://warehouse:4004');
+    expect(sourceForOrder(sources, 'PRZ-0030')).toBeNull();
+  });
+});
+
+describe('reporting an exception', () => {
+  it('accepts a known type and effect', () => {
+    expect(incidentSchema.safeParse({ type: 'damage', effect: 'quality' }).success).toBe(true);
+  });
+
+  it('rejects an unknown type', () => {
+    expect(incidentSchema.safeParse({ type: 'aliens', effect: 'time' }).success).toBe(false);
   });
 });

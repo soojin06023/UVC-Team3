@@ -91,3 +91,13 @@ button.secondary { background: #fff; border: 1px solid #bbb; border-radius: 4px;
 .scope-hint { font-size: 13px; padding: 8px 10px; background: #fffbe6; border-radius: 4px; }
 .shipments tr.new { animation: flash 2.5s ease-out; }
 @keyframes flash { from { background: #fff1a8; } to { background: transparent; } }
+
+.auto { display: flex; align-items: center; gap: 14px; font-size: 13px; }
+.switch { display: flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; }
+.speed select { margin-left: 4px; }
+#simulate { padding: 8px 14px; font-size: 14px; }
+.connections { margin-top: 18px; font-size: 12px; color: var(--muted); display: grid; gap: 3px; }
+.connections .bad { color: var(--red); }
+.by { font-size: 11px; color: var(--muted); margin-left: 4px; }
+.incident .resolve { float: right; font-size: 12px; padding: 2px 8px; }
+.incident-form { margin-top: 8px; }

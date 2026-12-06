@@ -61,6 +61,16 @@ check('POST /shipments/:no/advance → OUT_FOR_DELIVERY', adv.status === 200 && 
 const feed = await request('GET', `/status-feed?since=${encodeURIComponent(startedAt)}`);
 check('GET /status-feed shows the two new status changes', feed.status === 200 && feed.data.events.length >= 2, feed.data);
 
+const inc = await request('POST', '/shipments/DHL-L-0001/incidents', { type: 'damage', effect: 'quality' });
+const open = inc.data?.incidents?.find((i) => i.status === 'open');
+check('POST /shipments/:no/incidents reports an exception', inc.status === 201 && open?.type === 'damage', inc);
+
+const resolved = await request('POST', `/shipments/DHL-L-0001/incidents/${open?.id}/resolve`);
+check('POST /shipments/:no/incidents/:id/resolve resolves it', resolved.status === 200 && resolved.data.incidents.every((i) => i.status === 'resolved'), resolved);
+
+const auto = await request('GET', '/automation');
+check('GET /automation shows the auto-processing settings', auto.status === 200 && typeof auto.data.autoProcessing.enabled === 'boolean', auto);
+
 const missing = await request('GET', '/shipments/DHL-X-9999');
 check('Unknown shipment → 404', missing.status === 404, missing);
 

@@ -1,75 +1,10 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { asyncHandler, HttpError } from '../middleware/errorHandling.js';
-import {
-  Status,
-  checkStatusChange,
-  createShipmentSchema,
-  incidentFor,
-  listQuerySchema,
-  nextStatus,
-  nextShipmentNo,
-  resolvesIncidents,
-  scopeFor,
-  shipmentUpdateSchema,
-  statusChangeSchema,
-} from '../domain/shipment.js';
+import { createShipmentSchema, incidentSchema, listQuerySchema, nextStatus, shipmentUpdateSchema, statusChangeSchema } from '../domain/shipment.js';
+import { changeStatus, detailInclude, findShipment, listInclude, registerShipment, reportIncident, resolveIncident } from '../services/shipments.js';
 
 export const shipmentsRouter = Router();
-
-const listInclude = {
-  sender: true,
-  receiver: true,
-  _count: { select: { lines: true } },
-  events: { orderBy: { occurredAt: 'desc' as const }, take: 1 },
-  incidents: { where: { status: 'open' } },
-};
-
-const detailInclude = {
-  sender: true,
-  receiver: true,
-  lines: true,
-  events: { orderBy: { occurredAt: 'desc' as const } },
-  incidents: { orderBy: { reportedAt: 'desc' as const } },
-};
-
-async function findShipment(shipmentNo: string) {
-  const shipment = await prisma.shipment.findUnique({ where: { shipmentNo } });
-  if (!shipment) throw new HttpError(404, `Shipment ${shipmentNo} not found`);
-  return shipment;
-}
-
-/** Stores the status change as a TrackingEvent, so the control tower sees it in /status-feed. */
-async function changeStatus(shipmentNo: string, to: Status, location?: string, note?: string) {
-  const shipment = await findShipment(shipmentNo);
-  const error = checkStatusChange(shipment.scope, shipment.status, to);
-  if (error) throw new HttpError(409, error);
-
-  const now = new Date();
-  const where = location ?? (shipment.scope === 'local' ? 'Netherlands' : 'In network');
-
-  await prisma.$transaction(async (tx) => {
-    await tx.shipment.update({
-      where: { shipmentNo },
-      data: { status: to, deliveredAt: to === 'DELIVERED' ? now : null },
-    });
-    await tx.trackingEvent.create({
-      data: { shipmentNo, status: to, location: where, occurredAt: now, note },
-    });
-    if (resolvesIncidents(shipment.status, to)) {
-      await tx.incident.updateMany({
-        where: { shipmentNo, status: 'open' },
-        data: { status: 'resolved', resolvedAt: now },
-      });
-    }
-    const incident = incidentFor(to);
-    if (incident) {
-      await tx.incident.create({ data: { shipmentNo, ...incident, location: where, reportedAt: now } });
-    }
-  });
-
-  return prisma.shipment.findUnique({ where: { shipmentNo }, include: detailInclude });
-}
 
 // GET /shipments?scope=international|local&status=...
 shipmentsRouter.get(
@@ -86,33 +21,12 @@ shipmentsRouter.get(
   }),
 );
 
-// Register a new shipment (activity diagram: "Register shipment, Booked, return tracking no.").
-// Scope and shipment number are decided here: both parties in NL → DHL-L-nnnn, else DHL-I-nnnn.
+// Register a shipment by hand from the planner screen (parties by id).
+// Other services use POST /transport-requests instead.
 shipmentsRouter.post(
   '/',
   asyncHandler(async (req, res) => {
-    const { lines, ...input } = createShipmentSchema.parse(req.body);
-    const [sender, receiver] = await Promise.all([
-      prisma.party.findUnique({ where: { id: input.senderId } }),
-      prisma.party.findUnique({ where: { id: input.receiverId } }),
-    ]);
-    if (!sender || !receiver) throw new HttpError(400, 'Unknown sender or receiver');
-
-    const scope = scopeFor(sender.country, receiver.country);
-    const existing = await prisma.shipment.findMany({ select: { shipmentNo: true } });
-    const shipmentNo = nextShipmentNo(scope, existing.map((s) => s.shipmentNo));
-
-    const shipment = await prisma.shipment.create({
-      data: {
-        ...input,
-        shipmentNo,
-        scope,
-        status: 'BOOKED',
-        lines: { create: lines },
-        events: { create: { status: 'BOOKED', location: sender.address.split(',').pop()!.trim(), note: 'Transport request received' } },
-      },
-      include: detailInclude,
-    });
+    const shipment = await registerShipment(createShipmentSchema.parse(req.body), 'planner', 'Registered by DHL planner');
     res.status(201).json(shipment);
   }),
 );
@@ -120,10 +34,7 @@ shipmentsRouter.post(
 shipmentsRouter.get(
   '/:shipmentNo',
   asyncHandler(async (req, res) => {
-    const shipment = await prisma.shipment.findUnique({
-      where: { shipmentNo: req.params.shipmentNo },
-      include: detailInclude,
-    });
+    const shipment = await prisma.shipment.findUnique({ where: { shipmentNo: req.params.shipmentNo }, include: detailInclude });
     if (!shipment) throw new HttpError(404, `Shipment ${req.params.shipmentNo} not found`);
     res.json(shipment);
   }),
@@ -135,12 +46,7 @@ shipmentsRouter.patch(
   asyncHandler(async (req, res) => {
     const data = shipmentUpdateSchema.parse(req.body);
     await findShipment(req.params.shipmentNo);
-    const shipment = await prisma.shipment.update({
-      where: { shipmentNo: req.params.shipmentNo },
-      data,
-      include: detailInclude,
-    });
-    res.json(shipment);
+    res.json(await prisma.shipment.update({ where: { shipmentNo: req.params.shipmentNo }, data, include: detailInclude }));
   }),
 );
 
@@ -149,11 +55,11 @@ shipmentsRouter.post(
   '/:shipmentNo/status',
   asyncHandler(async (req, res) => {
     const { status, location, note } = statusChangeSchema.parse(req.body);
-    res.json(await changeStatus(req.params.shipmentNo, status, location, note));
+    res.json(await changeStatus(req.params.shipmentNo, status, 'planner', location, note));
   }),
 );
 
-// Move to the next step of the normal flow (the "Next step" button in the demo)
+// Move to the next step of the normal flow (the "Next step" button)
 shipmentsRouter.post(
   '/:shipmentNo/advance',
   asyncHandler(async (req, res) => {
@@ -161,6 +67,23 @@ shipmentsRouter.post(
     const next = nextStatus(shipment.status);
     if (!next) throw new HttpError(409, `No next step after ${shipment.status}`);
     const { location, note } = statusChangeSchema.pick({ location: true, note: true }).parse(req.body ?? {});
-    res.json(await changeStatus(shipment.shipmentNo, next, location, note));
+    res.json(await changeStatus(shipment.shipmentNo, next, 'planner', location, note));
+  }),
+);
+
+// Report a transport exception (damage, delay, capacity, ...) without changing the status
+shipmentsRouter.post(
+  '/:shipmentNo/incidents',
+  asyncHandler(async (req, res) => {
+    res.status(201).json(await reportIncident(req.params.shipmentNo, incidentSchema.parse(req.body)));
+  }),
+);
+
+shipmentsRouter.post(
+  '/:shipmentNo/incidents/:incidentId/resolve',
+  asyncHandler(async (req, res) => {
+    const id = Number(req.params.incidentId);
+    if (!Number.isInteger(id)) throw new HttpError(400, 'Invalid incident id');
+    res.json(await resolveIncident(req.params.shipmentNo, id));
   }),
 );

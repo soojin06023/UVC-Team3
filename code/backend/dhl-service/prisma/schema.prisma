@@ -32,7 +32,7 @@ model Shipment {
   scope           String // international | local
   senderId        Int       @map("sender_id")
   receiverId      Int       @map("receiver_id")
-  sourceOrderNo   String    @map("source_order_no") // SUP-/WH-/PRZ-nnnn, order no. in another service (no FK)
+  sourceOrderNo   String    @unique @map("source_order_no") // SUP-/WH-/PRZ-nnnn, order no. in another service (no FK); unique so a request is only registered once
   priority        String // B2B | B2C
   status          String
   lengthCm        Float     @map("length_cm")

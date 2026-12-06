@@ -113,3 +113,114 @@ export const createShipmentSchema = z
       .min(1, 'Add at least one item'),
   })
   .refine((v) => v.senderId !== v.receiverId, { message: 'Sender and receiver must be different' });
+
+export const FINAL_STATUSES: readonly string[] = ['DELIVERED', 'RETURNED'];
+
+/** City part of an address like "Havenweg 12, Vlissingen". */
+export const cityOf = (address: string) => address.split(',').pop()!.trim();
+
+/** Where a status change happens, when nobody typed a location. */
+export function locationFor(status: Status, scope: string, senderAddress: string, receiverAddress: string): string {
+  switch (status) {
+    case 'BOOKED':
+    case 'PICKED_UP':
+    case 'RETURNED':
+      return cityOf(senderAddress);
+    case 'IN_TRANSIT':
+      return scope === 'local' ? 'Sorting centre Goes' : 'DHL hub Leipzig';
+    case 'HELD_AT_CUSTOMS':
+      return 'Schiphol customs';
+    default:
+      return cityOf(receiverAddress);
+  }
+}
+
+/** Default ETA when the sending service doesn't give one: next day locally, 10 days abroad. */
+export function defaultEta(scope: Scope, from = new Date()): Date {
+  const days = scope === 'local' ? 1 : 10;
+  return new Date(from.getTime() + days * 24 * 60 * 60 * 1000);
+}
+
+/** Sending service, from the order number prefix (ERD: SUP / WH / PRZ). */
+export function roleFromOrderNo(orderNo: string): string {
+  if (orderNo.startsWith('SUP-')) return 'supplier';
+  if (orderNo.startsWith('WH-')) return 'warehouse';
+  if (orderNo.startsWith('PRZ-')) return 'printz';
+  return 'customer';
+}
+
+const partySchema = z.object({
+  name: z.string().trim().min(1),
+  address: z.string().trim().min(1),
+  country: z.string().trim().length(2, 'country must be a 2-letter code, e.g. NL').transform((c) => c.toUpperCase()),
+  role: z.enum(['supplier', 'warehouse', 'printz', 'customer']).optional(),
+  contactPhone: z.string().trim().optional(),
+});
+
+/**
+ * Accepts both shapes: { orderNo, package: { lengthCm, ... } } and
+ * { sourceOrderNo, lengthCm, widthCm, heightCm, weightKg } (flat).
+ */
+function normaliseTransportRequest(input: unknown) {
+  if (!input || typeof input !== 'object') return input;
+  const r = input as Record<string, unknown>;
+  return {
+    ...r,
+    orderNo: r.orderNo ?? r.sourceOrderNo,
+    package: r.package ?? { lengthCm: r.lengthCm, widthCm: r.widthCm, heightCm: r.heightCm, weightKg: r.weightKg },
+  };
+}
+
+// What another service (Novelty Goods, Warehouse, PRINTZ, Webshop) sends DHL to get something shipped
+const transportRequestObject = z.object({
+  orderNo: z.string().trim().min(1).max(40),
+  priority: z.enum(PRIORITIES).default('B2C'),
+  sender: partySchema,
+  receiver: partySchema,
+  package: z.object({ lengthCm: positive, widthCm: positive, heightCm: positive, weightKg: positive }),
+  lines: z
+    .array(z.object({ sku: z.string().trim().min(1), quantity: z.coerce.number().int().positive() }))
+    .min(1, 'Add at least one item'),
+  plannedPickupAt: z.coerce.date().optional(),
+  eta: z.coerce.date().optional(),
+});
+export const transportRequestSchema = z.preprocess(normaliseTransportRequest, transportRequestObject);
+export type TransportRequest = z.infer<typeof transportRequestSchema>;
+
+/**
+ * Auto-processing: the status a shipment moves to on its own.
+ * International shipments can be held at customs once (chance 0..1); a customs hold or failed delivery then continues.
+ */
+export function autoNextStatus(scope: string, current: string, wasAtCustoms: boolean, random: number, customsChance: number): Status | null {
+  if (scope === 'international' && current === 'IN_TRANSIT' && !wasAtCustoms && random < customsChance) return 'HELD_AT_CUSTOMS';
+  return nextStatus(current);
+}
+
+export const automationSchema = z.object({
+  enabled: z.boolean().optional(),
+  stepSeconds: z.coerce.number().int().min(5).max(3600).optional(),
+});
+
+
+/** SOURCE_SERVICES entry: "http://warehouse:4004" or "WH=http://warehouse:4004" (orders starting with WH- belong to it). */
+export function parseSource(entry: string): { prefix: string | null; url: string } {
+  const m = entry.match(/^([A-Za-z]+)=(.+)$/);
+  const url = (m ? m[2] : entry).trim().replace(/\/$/, '');
+  return { prefix: m ? m[1].toUpperCase() : null, url };
+}
+
+/** Which source service an order belongs to, from its prefix (SUP-0101 → the SUP= entry). */
+export function sourceForOrder(entries: string[], orderNo: string): string | null {
+  const match = entries.map(parseSource).find((s) => s.prefix && orderNo.toUpperCase().startsWith(`${s.prefix}-`));
+  return match?.url ?? null;
+}
+
+export const INCIDENT_TYPES = ['customs', 'damage', 'delay', 'failed', 'capacity'] as const;
+export const INCIDENT_EFFECTS = ['time', 'quality', 'amount'] as const;
+
+// Use case "Report transport exception": the planner registers an incident by hand
+export const incidentSchema = z.object({
+  type: z.enum(INCIDENT_TYPES),
+  effect: z.enum(INCIDENT_EFFECTS),
+  location: z.string().trim().min(1).max(120).optional(),
+});

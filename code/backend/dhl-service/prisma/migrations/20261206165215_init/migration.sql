@@ -64,4 +64,7 @@ CREATE TABLE "incidents" (
 );
 
 -- CreateIndex
+CREATE UNIQUE INDEX "shipments_source_order_no_key" ON "shipments"("source_order_no");
+
+-- CreateIndex
 CREATE INDEX "tracking_events_occurred_at_idx" ON "tracking_events"("occurred_at");
