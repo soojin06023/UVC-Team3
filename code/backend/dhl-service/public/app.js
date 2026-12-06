@@ -191,6 +191,12 @@ function updateBars() {
 }
 setInterval(updateBars, 200);
 
+// One line per party: name (cut off with … when too long, full name on hover) and city, country below
+function partyCell(p) {
+  const city = p.address.split(',').pop().trim();
+  return `<td class="party" title="${esc(p.name)}\n${esc(p.address)} (${esc(p.country)})"><div class="party-name">${esc(p.name)}</div><div class="sub">${esc(city)}, ${esc(p.country)}</div></td>`;
+}
+
 function renderRows(shipments) {
   barsFetchedAt = performance.now();
   $('#empty').hidden = shipments.length > 0;
@@ -205,12 +211,12 @@ function renderRows(shipments) {
       return `
         <tr data-no="${esc(s.shipmentNo)}" class="${s.shipmentNo === state.highlight ? 'new' : ''}">
           <td class="no">${esc(s.shipmentNo)}${s.incidents.length ? ' ⚠️' : ''}</td>
-          <td>${esc(s.sender.name)} → ${esc(s.receiver.name)}<div class="sub">${esc(s.sender.country)} → ${esc(s.receiver.country)}</div></td>
-          <td>${esc(s.sourceOrderNo)}<div class="sub">${s._count.lines} line(s), ${s.weightKg} kg</div></td>
-          <td>${esc(s.priority)}</td>
+          ${partyCell(s.sender)}
+          ${partyCell(s.receiver)}
+          <td class="nowrap">${esc(s.sourceOrderNo)} <span class="prio ${esc(s.priority)}" title="Priority">${esc(s.priority)}</span><div class="sub">${s._count.lines} line(s), ${s.weightKg} kg</div></td>
           <td><span class="badge ${esc(s.status)}">${label(s.status)}</span>${progressBar(s)}</td>
-          <td class="${late ? 'late' : ''}">${fmt(s.eta)}</td>
-          <td>${last ? `${fmt(last.occurredAt)}<div class="sub">${esc(last.location)}</div>` : '–'}</td>
+          <td class="nowrap ${late ? 'late' : ''}">${fmt(s.eta)}</td>
+          <td class="last" title="${esc(last?.location ?? '')}">${last ? `<div class="nowrap">${fmt(last.occurredAt)}</div><div class="sub cut">${esc(last.location)}</div>` : '–'}</td>
           <td>
             <div class="actions" data-stop>
               <select data-action="set">${options}</select>

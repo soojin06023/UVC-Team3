@@ -22,7 +22,7 @@ body { margin: 0; background: var(--bg); }
 
 .count { background: var(--bg); border-radius: 10px; padding: 1px 8px; font-size: 12px; margin-left: 4px; }
 
-main { padding: 20px 28px; }
+main { padding: 18px 18px; }
 .toolbar { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; font-size: 14px; }
 .toolbar select { margin-left: 6px; }
 .message { font-size: 14px; }
@@ -30,12 +30,23 @@ main { padding: 20px 28px; }
 .message.ok { color: #1b7a35; }
 
 table.shipments { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); font-size: 14px; }
-.shipments th { text-align: left; padding: 10px 12px; background: #fafafa; border-bottom: 1px solid var(--line); font-weight: 600; color: #444; }
-.shipments td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.shipments th { text-align: left; padding: 10px 9px; background: #fafafa; border-bottom: 1px solid var(--line); font-weight: 600; color: #444; }
+.shipments td { padding: 9px 9px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .shipments tbody tr { cursor: pointer; }
 .shipments tbody tr:hover { background: #fffbe6; }
 .shipments .no { font-weight: 600; font-family: ui-monospace, monospace; white-space: nowrap; }
-.shipments td:nth-child(3), .shipments td:nth-child(6) { white-space: nowrap; }
+.shipments td.nowrap { white-space: nowrap; }
+.shipments td.party { max-width: 160px; }
+/* Status dropdown above the button: keeps the table narrow enough for every column */
+.shipments .actions { flex-direction: column; align-items: stretch; gap: 4px; width: 132px; }
+.actions select { padding: 3px 6px; width: 100%; }
+.actions button { white-space: nowrap; padding: 4px 8px; }
+.prio { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: #eceff3; color: #3c4a5c; vertical-align: 1px; }
+.prio.B2B { background: #e6f0ff; color: #1d4ed8; }
+.shipments td.last { max-width: 115px; }
+.cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.table-wrap { overflow-x: auto; }
+.party-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sub { color: var(--muted); font-size: 12px; }
 .late { color: var(--red); font-weight: 600; }
 
