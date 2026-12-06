@@ -49,6 +49,15 @@ const created = await request('POST', '/shipments', {
 });
 check('POST /shipments registers a local shipment as BOOKED', created.status === 201 && created.data.scope === 'local' && created.data.status === 'BOOKED' && created.data.shipmentNo.startsWith('DHL-L-'), created);
 
+const routes = await request('GET', '/shipments/routes');
+check('GET /shipments/routes returns the folder tree', routes.status === 200 && routes.data.scopes.length === 2 && routes.data.count > 0, routes.status);
+
+const folder = await request('GET', '/shipments?scope=local&origin=Vlissingen');
+check('GET /shipments filters on a route folder', folder.status === 200 && folder.data.length > 0 && folder.data.every((s) => s.route.origin === 'Vlissingen'), folder.status);
+
+const light = await request('GET', '/shipments/health');
+check('GET /shipments/health gives green, orange or red', light.status === 200 && ["green", "orange", "red"].includes(light.data.level), light);
+
 const customs = await request('POST', '/shipments/DHL-L-0001/status', { status: 'HELD_AT_CUSTOMS' });
 check('Local shipment cannot be held at customs → 409', customs.status === 409, customs);
 

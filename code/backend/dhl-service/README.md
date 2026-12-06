@@ -32,7 +32,8 @@ Open **http://localhost:4002** for the planner screen. With Docker Compose (from
 - A **progress bar** under each status fills up until auto-processing moves that shipment on ("next step in 12 s"). It restarts when you change the shipment by hand, shows "Waiting for planner" while an incident is open, and disappears when auto-processing is paused. Shipments that were already there when auto-processing started get their first step spread over half to one step, so they don't all change at once.
 - **Simulate incoming request** pretends Novelty Goods, the Warehouse or PRINTZ sent a transport request, for demos before those services exist.
 - **+ New shipment** receives a transport request: pick sender and receiver, order number, priority, size, weight, dates and items. The screen shows whether it becomes International or Local, and it is registered as *Booked* with the next number (e.g. `DHL-L-0006`).
-- Two tabs: **International** (`DHL-I-nnnn`) and **Local (Netherlands)** (`DHL-L-nnnn`), each with its number of shipments.
+- An **overall status light** next to *+ New shipment* (right side) shows at a glance if something is wrong: **green** = all shipments on track, **orange** = shipments past their ETA or a connected service (control tower, source) unreachable, **red** (pulsing) = open incidents. It says what's wrong ("2 open incidents · 1 shipment late"). Click it to show only the shipments that need attention, in the selected folder; click again for all. The folders in the tree have the same coloured dot.
+- A **route tree** on the left, like folders: *International* / *Local (Netherlands)* → *From* origin → *→* destination. International routes are grouped by country (Hong Kong → Netherlands), local ones by city (Vlissingen → Utrecht). The folders come from the shipments themselves, so a new route appears by itself; with 50 routes you collapse folders or type in the filter box. Every folder shows its number of shipments and open incidents (⚠). Click a folder to see its shipments.
 - Per row: sender → receiver, order number of the other service, priority (B2B first), status, ETA (red when late) and the last tracking event.
 - **Resolve incident** replaces *Next step* while a shipment has an open incident (customs hold, failed delivery, damage, …). It resolves the incident; a customs hold then goes back to *In transit* and a failed delivery is retried.
 - **Next step** moves a shipment along the normal flow: Booked → Picked up → In transit → Out for delivery → Delivered.
@@ -61,7 +62,9 @@ Any status can be set from any other (so the demo can jump ahead), except `HELD_
 | Method | Path | What it does |
 | --- | --- | --- |
 | `GET` | `/health` | `{ status: "ok" }` |
-| `GET` | `/shipments?scope=international\|local&status=…` | List shipments, B2B first |
+| `GET` | `/shipments?scope=international\|local&origin=…&destination=…&status=…&attention=true` | List shipments, B2B first. `attention=true`: only those with an open incident or past their ETA. Each has `route` (origin, destination) and `auto` (time left until the next automatic step) |
+| `GET` | `/shipments/health` | Overall status: `{ level: green\|orange\|red, problems: [...], openIncidents, late }` |
+| `GET` | `/shipments/routes` | The route tree: scope → origin → destination, with `count` and `openIncidents` per folder |
 | `POST` | `/shipments` | Register a shipment (transport request): `{ senderId, receiverId, sourceOrderNo, priority?, lengthCm, widthCm, heightCm, weightKg, plannedPickupAt?, eta?, lines: [{ sku, quantity }] }`. Scope and number are set automatically: both parties in NL → `DHL-L-nnnn`, otherwise `DHL-I-nnnn`. Returns 201 |
 | `GET` | `/parties` | Senders and receivers to choose from |
 | `GET` | `/shipments/:shipmentNo` | One shipment with lines, tracking events and incidents |

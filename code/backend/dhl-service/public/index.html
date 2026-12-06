@@ -22,16 +22,15 @@
     </div>
   </header>
 
-  <nav class="tabs" role="tablist">
-    <button class="tab active" role="tab" data-scope="international" aria-selected="true">
-      International <span class="count" id="count-international">0</span>
-    </button>
-    <button class="tab" role="tab" data-scope="local" aria-selected="false">
-      Local (Netherlands) <span class="count" id="count-local">0</span>
-    </button>
-  </nav>
+
+  <div class="layout">
+  <aside class="tree-panel">
+    <input type="search" id="route-filter" placeholder="Filter routes, e.g. Utrecht" aria-label="Filter routes" />
+    <nav id="tree" class="tree" aria-label="Routes"></nav>
+  </aside>
 
   <main>
+    <div class="crumbs" id="crumbs"></div>
     <div class="toolbar">
       <button class="primary" id="new-shipment">+ New shipment</button>
       <button class="secondary" id="simulate" title="Pretend the Warehouse, PRINTZ or Novelty Goods service sent a transport request">Simulate incoming request</button>
@@ -39,6 +38,9 @@
         <select id="status-filter"><option value="">All</option></select>
       </label>
       <div id="message" class="message" role="status"></div>
+      <button id="health" class="health" title="Overall status. Click to show only shipments that need attention">
+        <span class="light"></span><span class="health-text">Checking…</span>
+      </button>
     </div>
 
     <table class="shipments">
@@ -56,9 +58,10 @@
       </thead>
       <tbody id="rows"></tbody>
     </table>
-    <p id="empty" class="empty" hidden>No shipments in this tab.</p>
+    <p id="empty" class="empty" hidden>No shipments in this folder.</p>
     <footer class="connections" id="connections"></footer>
   </main>
+  </div>
 
   <aside id="detail" class="detail" hidden>
     <button class="close" id="close-detail" aria-label="Close">×</button>

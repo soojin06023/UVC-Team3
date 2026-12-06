@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { asyncHandler, HttpError } from '../middleware/errorHandling.js';
+import { prisma } from '../lib/prisma.js';
 import { transportRequestSchema } from '../domain/shipment.js';
 import { registerTransportRequest } from '../services/shipments.js';
 import { pullTransportRequests } from '../jobs/intake.js';
@@ -32,7 +33,9 @@ transportRequestsRouter.post(
   '/simulate',
   asyncHandler(async (_req, res) => {
     if (process.env.DEMO_MODE === 'false') throw new HttpError(404, 'Not found');
-    const request = randomTransportRequest();
+    // New order number each time (a known one would return the existing shipment)
+    let request = randomTransportRequest();
+    while (await prisma.shipment.findUnique({ where: { sourceOrderNo: request.orderNo } })) request = randomTransportRequest();
     const { shipment } = await registerTransportRequest(request, `${request.sender.name} (simulated)`);
     res.status(201).json(shipment);
   }),

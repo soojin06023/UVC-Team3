@@ -20,12 +20,6 @@ body { margin: 0; background: var(--bg); }
 .brand span { color: var(--ink); font-weight: 600; margin-left: 6px; }
 .refresh { font-size: 13px; color: #4a4a4a; }
 
-.tabs { display: flex; gap: 4px; padding: 0 28px; background: #fff; border-bottom: 1px solid var(--line); }
-.tab {
-  border: 0; background: none; padding: 14px 18px; font-size: 15px; cursor: pointer;
-  border-bottom: 3px solid transparent; color: var(--muted);
-}
-.tab.active { color: var(--ink); border-bottom-color: var(--red); font-weight: 600; }
 .count { background: var(--bg); border-radius: 10px; padding: 1px 8px; font-size: 12px; margin-left: 4px; }
 
 main { padding: 20px 28px; }
@@ -40,7 +34,8 @@ table.shipments { width: 100%; border-collapse: collapse; background: #fff; bord
 .shipments td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .shipments tbody tr { cursor: pointer; }
 .shipments tbody tr:hover { background: #fffbe6; }
-.shipments .no { font-weight: 600; font-family: ui-monospace, monospace; }
+.shipments .no { font-weight: 600; font-family: ui-monospace, monospace; white-space: nowrap; }
+.shipments td:nth-child(3), .shipments td:nth-child(6) { white-space: nowrap; }
 .sub { color: var(--muted); font-size: 12px; }
 .late { color: var(--red); font-weight: 600; }
 
@@ -108,3 +103,40 @@ button.secondary { background: #fff; border: 1px solid #bbb; border-radius: 4px;
 .progress-label { font-size: 11px; color: var(--muted); }
 .waiting { margin-top: 6px; font-size: 11px; color: var(--red); font-weight: 600; }
 button.resolve-btn { background: #8a1c1c; white-space: nowrap; }
+
+/* ---------- Route tree ---------- */
+.layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: calc(100vh - 54px); }
+.tree-panel { background: #fff; border-right: 1px solid var(--line); padding: 16px 12px; overflow-y: auto; }
+#route-filter { width: 100%; padding: 7px 9px; font-size: 13px; border: 1px solid #ccc; border-radius: 4px; margin-bottom: 10px; }
+.tree ul { list-style: none; margin: 0; padding-left: 14px; }
+.tree > ul { padding-left: 0; }
+.node { display: flex; align-items: center; gap: 4px; padding: 5px 6px; border-radius: 4px; cursor: pointer; font-size: 14px; }
+.node:hover { background: #fffbe6; }
+.node.selected { background: #fff1a8; font-weight: 600; }
+.node .caret { width: 14px; color: var(--muted); font-size: 11px; flex: none; text-align: center; }
+.node .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node .warn { color: var(--red); font-size: 11px; font-weight: 600; }
+.node .count { flex: none; }
+.node.dim { color: #aaa; }
+.crumbs { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+.crumbs strong { color: var(--ink); font-size: 18px; display: block; margin-top: 2px; }
+
+/* ---------- Overall status light ---------- */
+.health {
+  margin-left: auto; display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-radius: 22px;
+  border: 2px solid var(--line); background: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.health .light { width: 16px; height: 16px; border-radius: 50%; background: #bbb; flex: none; }
+.health.green { border-color: #9bd8ad; color: #1b7a35; }
+.health.green .light { background: #22a447; }
+.health.orange { border-color: #f5c27a; color: #9a4b00; background: #fff8ec; }
+.health.orange .light { background: #f08c00; }
+.health.red { border-color: #f1a1a1; color: var(--red); background: #fff1f1; }
+.health.red .light { background: var(--red); animation: pulse 1.4s ease-in-out infinite; }
+.health.active { outline: 3px solid var(--yellow); }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(212, 5, 17, 0.55); } 50% { box-shadow: 0 0 0 7px rgba(212, 5, 17, 0); } }
+.node .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.node .dot.red { background: var(--red); }
+.node .dot.orange { background: #f08c00; }
+.node .dot.green { background: #22a447; }
+.node .late { color: #9a4b00; font-size: 11px; font-weight: 600; }

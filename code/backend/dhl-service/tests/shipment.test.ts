@@ -2,9 +2,13 @@ import { describe, it, expect } from 'vitest';
 import {
   checkStatusChange,
   autoNextStatus,
+  buildRouteTree,
+  routeOf,
   createShipmentSchema,
   defaultEta,
   incidentFor,
+  isLate,
+  overallHealth,
   incidentSchema,
   locationFor,
   nextAutoAt,
@@ -249,5 +253,60 @@ describe('resolving an incident', () => {
 
   it('keeps the status for other incidents', () => {
     expect(statusAfterResolve('IN_TRANSIT', 'damage')).toBeNull();
+  });
+});
+
+describe('route folders', () => {
+  const hk = { country: 'HK', address: 'Kwun Tong Road 88, Hong Kong' };
+  const wh = { country: 'NL', address: 'Havenweg 12, Vlissingen' };
+  const utrecht = { country: 'NL', address: 'Oudegracht 140, Utrecht' };
+
+  it('groups international shipments by country', () => {
+    expect(routeOf('international', hk, wh)).toEqual({ origin: 'Hong Kong', destination: 'Netherlands' });
+  });
+
+  it('groups local shipments by city', () => {
+    expect(routeOf('local', wh, utrecht)).toEqual({ origin: 'Vlissingen', destination: 'Utrecht' });
+  });
+
+  it('builds the tree with counts per folder, biggest first, and new routes appear by themselves', () => {
+    const tree = buildRouteTree([
+      { scope: 'local', origin: 'Vlissingen', destination: 'Utrecht', openIncidents: 0 },
+      { scope: 'local', origin: 'Vlissingen', destination: 'Goes', openIncidents: 1 },
+      { scope: 'local', origin: 'Vlissingen', destination: 'Goes', openIncidents: 0 },
+      { scope: 'international', origin: 'Hong Kong', destination: 'Netherlands', openIncidents: 0 },
+    ]);
+    expect(tree.count).toBe(4);
+    expect(tree.openIncidents).toBe(1);
+    const local = tree.scopes.find((s) => s.scope === 'local')!;
+    expect(local.count).toBe(3);
+    expect(local.origins[0].destinations.map((d) => [d.name, d.count])).toEqual([['Goes', 2], ['Utrecht', 1]]);
+  });
+
+  it('always shows both scope folders, also when empty', () => {
+    expect(buildRouteTree([]).scopes.map((s) => s.scope)).toEqual(['international', 'local']);
+  });
+});
+
+describe('overall status light', () => {
+  it('is green when nothing needs attention', () => {
+    expect(overallHealth(0, 0, [])).toEqual({ level: 'green', problems: [] });
+  });
+
+  it('is orange for late shipments or a broken connection', () => {
+    expect(overallHealth(0, 2, []).level).toBe('orange');
+    expect(overallHealth(0, 0, ['control tower not reachable']).level).toBe('orange');
+  });
+
+  it('is red for open incidents and lists every problem', () => {
+    expect(overallHealth(1, 3, [])).toEqual({ level: 'red', problems: ['1 open incident', '3 shipments late'] });
+  });
+
+  it('counts a shipment as late only when past its ETA and not delivered', () => {
+    const now = new Date('2026-12-06T12:00:00Z');
+    const past = new Date('2026-12-06T10:00:00Z');
+    expect(isLate(past, 'IN_TRANSIT', now)).toBe(true);
+    expect(isLate(past, 'DELIVERED', now)).toBe(false);
+    expect(isLate(new Date('2026-12-07T10:00:00Z'), 'IN_TRANSIT', now)).toBe(false);
   });
 });

@@ -71,6 +71,11 @@ export const shipmentUpdateSchema = z
 export const listQuerySchema = z.object({
   scope: z.enum(SCOPES).optional(),
   status: z.enum(STATUSES).optional(),
+  // Route folder (see routeOf): only together with scope
+  origin: z.string().trim().min(1).optional(),
+  destination: z.string().trim().min(1).optional(),
+  // Only shipments that need attention: open incident or late
+  attention: z.enum(['true', 'false']).optional().transform((v) => v === 'true'),
 });
 
 export const feedQuerySchema = z.object({
@@ -253,4 +258,82 @@ export function statusAfterResolve(status: string, incidentType: string): Status
   if (status === 'HELD_AT_CUSTOMS' && incidentType === 'customs') return 'IN_TRANSIT';
   if (status === 'FAILED' && incidentType === 'failed') return 'OUT_FOR_DELIVERY';
   return null;
+}
+
+// ---------- Routes (folder tree: scope → origin → destination) ----------
+
+const COUNTRY_NAMES: Record<string, string> = { HK: 'Hong Kong', NL: 'Netherlands' };
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+
+export function countryName(code: string): string {
+  if (COUNTRY_NAMES[code]) return COUNTRY_NAMES[code];
+  try {
+    return regionNames.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/**
+ * Route folders come from the data, so a new route appears by itself.
+ * International shipments are grouped by country (Hong Kong → Netherlands),
+ * local ones by city (Vlissingen → Utrecht).
+ */
+export function routeOf(
+  scope: string,
+  sender: { country: string; address: string },
+  receiver: { country: string; address: string },
+): { origin: string; destination: string } {
+  if (scope === 'local') return { origin: cityOf(sender.address), destination: cityOf(receiver.address) };
+  return { origin: countryName(sender.country), destination: countryName(receiver.country) };
+}
+
+type Counted = { count: number; openIncidents: number; late: number };
+export type RouteTree = Counted & {
+  scopes: (Counted & { scope: Scope; origins: (Counted & { name: string; destinations: (Counted & { name: string })[] })[] })[];
+};
+
+/** Builds the folder tree with a shipment count and open-incident count per folder. Biggest folders first. */
+export function buildRouteTree(rows: { scope: string; origin: string; destination: string; openIncidents: number; late?: boolean }[]): RouteTree {
+  const tree: RouteTree = {
+    count: 0,
+    openIncidents: 0,
+    late: 0,
+    scopes: SCOPES.map((scope) => ({ scope, count: 0, openIncidents: 0, late: 0, origins: [] })),
+  };
+  for (const r of rows) {
+    const scope = tree.scopes.find((s) => s.scope === r.scope);
+    if (!scope) continue;
+    let origin = scope.origins.find((o) => o.name === r.origin);
+    if (!origin) scope.origins.push((origin = { name: r.origin, count: 0, openIncidents: 0, late: 0, destinations: [] }));
+    let dest = origin.destinations.find((d) => d.name === r.destination);
+    if (!dest) origin.destinations.push((dest = { name: r.destination, count: 0, openIncidents: 0, late: 0 }));
+    for (const node of [tree, scope, origin, dest]) {
+      node.count++;
+      node.openIncidents += r.openIncidents;
+      if (r.late) node.late++;
+    }
+  }
+  const bySize = (a: Counted & { name: string }, b: Counted & { name: string }) => b.count - a.count || a.name.localeCompare(b.name);
+  for (const scope of tree.scopes) {
+    scope.origins.sort(bySize);
+    for (const o of scope.origins) o.destinations.sort(bySize);
+  }
+  return tree;
+}
+
+/** Late: past its ETA and not delivered or returned yet. */
+export function isLate(eta: Date | null, status: string, now = new Date()): boolean {
+  return !!eta && eta < now && !FINAL_STATUSES.includes(status);
+}
+
+/** Overall health for the status light: red = open incidents, orange = late shipments or a broken connection. */
+export function overallHealth(openIncidents: number, late: number, connectionProblems: string[]) {
+  const problems = [
+    ...(openIncidents ? [`${openIncidents} open incident${openIncidents === 1 ? '' : 's'}`] : []),
+    ...(late ? [`${late} shipment${late === 1 ? '' : 's'} late`] : []),
+    ...connectionProblems,
+  ];
+  const level = openIncidents ? 'red' : late || connectionProblems.length ? 'orange' : 'green';
+  return { level, problems };
 }

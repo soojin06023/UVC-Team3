@@ -78,7 +78,8 @@ const shipments: {
       { status: 'IN_TRANSIT', location: 'Sorting centre Goes', hoursAgo: 3 },
     ] },
   { shipmentNo: 'DHL-L-0003', scope: 'local', senderId: 3, receiverId: 5, sourceOrderNo: 'PRZ-0028', priority: 'B2C',
-    dims: [40, 30, 5, 0.5], pickupIn: -20, etaIn: 2, lines: [['TSHIRT-PRINTED-L', 1]],
+    // ETA already passed: shows up as late (orange) on the status light
+    dims: [40, 30, 5, 0.5], pickupIn: -20, etaIn: -2, lines: [['TSHIRT-PRINTED-L', 1]],
     steps: [
       { status: 'BOOKED', location: 'Middelburg', hoursAgo: 26 },
       { status: 'PICKED_UP', location: 'Middelburg', hoursAgo: 20 },

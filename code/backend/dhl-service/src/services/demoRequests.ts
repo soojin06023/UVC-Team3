@@ -30,7 +30,7 @@ export function randomTransportRequest(): TransportRequest {
     : pick(customers);
   const bulk = sender.role === 'supplier';
   return {
-    orderNo: `${sender.prefix}-${between(1000, 9999)}-${Date.now().toString(36).slice(-4).toUpperCase()}`,
+    orderNo: `${sender.prefix}-${between(1000, 9999)}`,
     priority: sender.priority,
     sender: { name: sender.name, address: sender.address, country: sender.country, role: sender.role },
     receiver,

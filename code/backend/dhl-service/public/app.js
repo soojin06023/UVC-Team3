@@ -5,7 +5,9 @@ const STATUSES = ['BOOKED', 'PICKED_UP', 'IN_TRANSIT', 'HELD_AT_CUSTOMS', 'OUT_F
 const NEXT = { BOOKED: 'PICKED_UP', PICKED_UP: 'IN_TRANSIT', IN_TRANSIT: 'OUT_FOR_DELIVERY', HELD_AT_CUSTOMS: 'IN_TRANSIT', OUT_FOR_DELIVERY: 'DELIVERED', FAILED: 'OUT_FOR_DELIVERY' };
 const REFRESH_MS = 5_000;
 
-const state = { scope: 'international', status: '', openShipment: null, highlight: null };
+// Selected folder: scope → origin → destination (null = everything above it)
+const state = { scope: null, origin: null, destination: null, status: '', attention: false, openShipment: null, highlight: null, expanded: new Set(['international', 'local']), tree: null };
+const SCOPE_LABEL = { international: 'International', local: 'Local (Netherlands)' };
 
 const $ = (sel) => document.querySelector(sel);
 const label = (s) => s.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
@@ -33,19 +35,123 @@ function showMessage(text, kind = 'ok') {
 
 // ---------- List ----------
 
-async function loadCounts() {
-  const [intl, local] = await Promise.all([api('shipments?scope=international'), api('shipments?scope=local')]);
-  $('#count-international').textContent = intl.length;
-  $('#count-local').textContent = local.length;
+// ---------- Overall status light ----------
+// Green: all fine. Orange: late shipments or a service DHL talks to is unreachable. Red: open incidents.
+// Click it to show only the shipments that need attention (in the selected folder); click again for all.
+
+async function loadHealth() {
+  try {
+    const h = await api('shipments/health');
+    const el = $('#health');
+    el.className = `health ${h.level}${state.attention ? ' active' : ''}`;
+    el.querySelector('.health-text').textContent = h.problems.length ? h.problems.join(' · ') : 'All shipments on track';
+    el.title = `${h.problems.length ? h.problems.join('\n') : 'Nothing needs attention'}\n\n${state.attention ? 'Click to show all shipments' : 'Click to show only shipments that need attention'}`;
+  } catch {
+    /* keep the last state */
+  }
 }
 
+$('#health').addEventListener('click', () => {
+  state.attention = !state.attention;
+  closeDetail();
+  renderTree();
+  loadShipments();
+});
+
+// ---------- Route tree ----------
+
+async function loadTree() {
+  try {
+    state.tree = await api('shipments/routes');
+    renderTree();
+  } catch (err) {
+    showMessage(err.message, 'error');
+  }
+}
+
+const keyOf = (scope, origin, destination) => [scope, origin, destination].filter(Boolean).join('|');
+
+function renderTree() {
+  const t = state.tree;
+  if (!t) return;
+  const q = $('#route-filter').value.trim().toLowerCase();
+  const hit = (name) => !q || name.toLowerCase().includes(q);
+  const selected = keyOf(state.scope, state.origin, state.destination);
+
+  const node = (key, name, n, hasChildren, depth) => {
+    const open = q || state.expanded.has(key);
+    return `<div class="node ${key === selected ? 'selected' : ''} ${n.count ? '' : 'dim'}" data-key="${esc(key)}" style="--depth:${depth}">
+      <span class="caret" data-toggle="${esc(key)}">${hasChildren ? (open ? '▾' : '▸') : ''}</span>
+      <span class="dot ${n.openIncidents ? 'red' : n.late ? 'orange' : n.count ? 'green' : ''}"></span>
+      <span class="name" title="${esc(name)}">${esc(name)}</span>
+      ${n.openIncidents ? `<span class="warn" title="Open incidents">⚠ ${n.openIncidents}</span>` : ''}
+      ${n.late ? `<span class="late" title="Late shipments">⏱ ${n.late}</span>` : ''}
+      <span class="count">${n.count}</span>
+    </div>`;
+  };
+
+  let html = `<ul>${`<li>${node('', 'All shipments', t, false, 0)}</li>`}`;
+  for (const sc of t.scopes) {
+    const origins = sc.origins
+      .map((o) => ({ ...o, destinations: o.destinations.filter((d) => hit(d.name) || hit(o.name) || hit(SCOPE_LABEL[sc.scope])) }))
+      .filter((o) => o.destinations.length);
+    if (q && !origins.length && !hit(SCOPE_LABEL[sc.scope])) continue;
+    const scKey = keyOf(sc.scope);
+    html += `<li>${node(scKey, SCOPE_LABEL[sc.scope], sc, sc.origins.length > 0, 0)}`;
+    if (q || state.expanded.has(scKey)) {
+      html += '<ul>';
+      for (const o of origins) {
+        const oKey = keyOf(sc.scope, o.name);
+        html += `<li>${node(oKey, `From ${o.name}`, o, true, 1)}`;
+        if (q || state.expanded.has(oKey)) {
+          html += `<ul>${o.destinations.map((d) => `<li>${node(keyOf(sc.scope, o.name, d.name), `→ ${d.name}`, d, false, 2)}</li>`).join('')}</ul>`;
+        }
+        html += '</li>';
+      }
+      html += '</ul>';
+    }
+    html += '</li>';
+  }
+  $('#tree').innerHTML = html + '</ul>';
+
+  const where = [state.scope && SCOPE_LABEL[state.scope], state.origin && `From ${state.origin}`, state.destination && `→ ${state.destination}`].filter(Boolean);
+  $('#crumbs').innerHTML = `${where.length ? `All shipments › ${where.slice(0, -1).map(esc).join(' › ')}` : 'DHL'}<strong>${esc(where.at(-1) ?? 'All shipments')}${state.attention ? ' · needs attention' : ''}</strong>`;
+}
+
+function selectNode({ scope = null, origin = null, destination = null }) {
+  Object.assign(state, { scope, origin, destination });
+  if (scope) state.expanded.add(scope);
+  if (origin) state.expanded.add(keyOf(scope, origin));
+  closeDetail();
+  fillStatusFilter();
+  renderTree();
+  loadShipments();
+}
+
+$('#tree').addEventListener('click', (e) => {
+  const toggle = e.target.closest('[data-toggle]');
+  if (toggle && toggle.textContent.trim()) {
+    const key = toggle.dataset.toggle;
+    state.expanded.has(key) ? state.expanded.delete(key) : state.expanded.add(key);
+    return renderTree();
+  }
+  const n = e.target.closest('.node');
+  if (!n) return;
+  const [scope = null, origin = null, destination = null] = n.dataset.key ? n.dataset.key.split('|') : [];
+  selectNode({ scope, origin, destination });
+});
+
+$('#route-filter').addEventListener('input', renderTree);
+
 async function loadShipments() {
-  const params = new URLSearchParams({ scope: state.scope });
-  if (state.status) params.set('status', state.status);
+  const params = new URLSearchParams();
+  for (const k of ['scope', 'origin', 'destination', 'status']) if (state[k]) params.set(k, state[k]);
+  if (state.attention) params.set('attention', 'true');
   try {
     const shipments = await api(`shipments?${params}`);
     renderRows(shipments);
-    loadCounts();
+    loadTree();
+    loadHealth();
     $('#refresh').textContent = `Updated ${new Date().toLocaleTimeString('nl-NL')}`;
   } catch (err) {
     showMessage(err.message, 'error');
@@ -189,7 +295,7 @@ $('#simulate').addEventListener('click', async () => {
     const s = await api('transport-requests/simulate', { method: 'POST', body: '{}' });
     showMessage(`${s.shipmentNo} received from ${s.sender.name} (order ${s.sourceOrderNo})`);
     state.highlight = s.shipmentNo;
-    selectTab(s.scope);
+    selectNode({ scope: s.scope });
   } catch (err) {
     showMessage(err.message, 'error');
   }
@@ -283,7 +389,7 @@ async function openNewShipment() {
       const created = await api('shipments', { method: 'POST', body: JSON.stringify(body) });
       showMessage(`${created.shipmentNo} registered as Booked`);
       state.highlight = created.shipmentNo;
-      selectTab(created.scope);
+      selectNode({ scope: created.scope });
       await openDetail(created.shipmentNo);
     } catch (err) {
       showMessage(err.message, 'error');
@@ -327,7 +433,7 @@ function renderDetail(s) {
   $('#detail-body').innerHTML = `
     <h2>${esc(s.shipmentNo)}</h2>
     <span class="badge ${esc(s.status)}">${label(s.status)}</span>
-    <span class="sub">${s.scope === 'local' ? 'Local (Netherlands)' : 'International'} · ${esc(s.priority)}</span>
+    <span class="sub">${SCOPE_LABEL[s.scope]} · ${esc(s.priority)}</span>
 
     <h3>Shipment</h3>
     <dl>
@@ -440,18 +546,6 @@ async function refresh(auto = false) {
 
 // ---------- Events ----------
 
-function selectTab(scope) {
-  document.querySelectorAll('.tab').forEach((t) => {
-    t.classList.toggle('active', t.dataset.scope === scope);
-    t.setAttribute('aria-selected', String(t.dataset.scope === scope));
-  });
-  state.scope = scope;
-  closeDetail();
-  fillStatusFilter();
-  loadShipments();
-}
-
-document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => selectTab(tab.dataset.scope)));
 $('#new-shipment').addEventListener('click', openNewShipment);
 
 function fillStatusFilter() {
