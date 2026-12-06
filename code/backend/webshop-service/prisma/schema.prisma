@@ -1,0 +1,192 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  // Explicit so the output is identical on every platform (no .ts import extensions / CJS surprises)
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// Follows the Webshop ERD in the design document.
+// Enum-like columns are Strings (SQLite); allowed values are checked in src/domain/.
+// Prices are stored in euro cents (Int) so totals never have rounding errors.
+
+model Customer {
+  id           Int      @id @default(autoincrement()) @map("customer_id")
+  accountType  String   @map("account_type") // B2B | B2C
+  name         String
+  companyName  String?  @map("company_name") // B2B only
+  email        String   @unique
+  phone        String
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  addresses  Address[]
+  basket     Basket?
+  orders     CustomerOrder[]
+  complaints Complaint[]
+
+  @@map("customers")
+}
+
+model Address {
+  id         Int    @id @default(autoincrement()) @map("address_id")
+  customerId Int    @map("customer_id")
+  type       String // delivery | invoice
+  street     String
+  postcode   String
+  city       String
+  country    String
+
+  customer Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orders   CustomerOrder[]
+
+  @@map("addresses")
+}
+
+model Product {
+  sku                String  @id // e.g. MUG-L-WHT: product type, size, colour (issue #57)
+  name               String
+  description        String
+  productType        String  @map("product_type") // mug | frame | plush | chocolate | shirt | cushion
+  size               String? // S | M | L | XL, or null when the product has one size
+  colour             String
+  priceCents         Int     @map("price_cents") // selling price
+  // Not in the ERD, added for the wireflow: "was" price of discounted gifts, the Christmas
+  // selection, and whether the customer can put their own photo/text on it (custom gifts)
+  originalPriceCents Int?    @map("original_price_cents")
+  collection         String? // christmas
+  personalisable     Boolean @default(true)
+  imageUrl           String? @map("image_url")
+  // Stock per SKU. In the ERD this is a reference to the Warehouse service; until that
+  // service exists the webshop keeps its own copy here and lowers it on every order.
+  availableQty       Int     @map("available_qty")
+
+  basketItems BasketItem[]
+  orderLines  OrderLine[]
+
+  @@map("products")
+}
+
+model Basket {
+  id         Int      @id @default(autoincrement()) @map("basket_id")
+  customerId Int      @unique @map("customer_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  customer Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  items    BasketItem[]
+
+  @@map("baskets")
+}
+
+model BasketItem {
+  id         Int     @id @default(autoincrement()) @map("item_id")
+  basketId   Int     @map("basket_id")
+  sku        String
+  quantity   Int
+  customText String? @map("custom_text")
+  imageUrl   String? @map("image_url") // data: URL of the uploaded image
+
+  basket  Basket  @relation(fields: [basketId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [sku], references: [sku])
+
+  @@map("basket_items")
+}
+
+model CustomerOrder {
+  webOrderNo    String    @id @map("web_order_no") // WEB-nnnn
+  customerId    Int       @map("customer_id")
+  addressId     Int       @map("address_id")
+  status        String
+  priority      String // B2B | B2C
+  totalCents    Int       @map("total_cents") // items - discount + delivery
+  // Not in the ERD, added for the checkout of the wireflow
+  deliveryCents Int       @default(0) @map("delivery_cents")
+  discountCents Int       @default(0) @map("discount_cents")
+  discountCode  String?   @map("discount_code")
+  orderedAt     DateTime  @default(now()) @map("ordered_at")
+  promisedAt    DateTime  @map("promised_at")
+  completedAt   DateTime? @map("completed_at")
+  // Not in the ERD: lets the control tower pull only the orders that changed
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  customer   Customer    @relation(fields: [customerId], references: [id])
+  address    Address     @relation(fields: [addressId], references: [id])
+  lines      OrderLine[]
+  payments   Payment[]
+  invoice    Invoice?
+  complaints Complaint[]
+
+  @@index([updatedAt])
+  @@map("customer_orders")
+}
+
+model OrderLine {
+  id             Int    @id @default(autoincrement()) @map("line_id")
+  webOrderNo     String @map("web_order_no")
+  sku            String
+  quantity       Int
+  unitPriceCents Int    @map("unit_price_cents")
+
+  order           CustomerOrder    @relation(fields: [webOrderNo], references: [webOrderNo], onDelete: Cascade)
+  product         Product          @relation(fields: [sku], references: [sku])
+  personalisation Personalisation?
+
+  @@map("order_lines")
+}
+
+model Personalisation {
+  id          Int       @id @default(autoincrement()) @map("personalisation_id")
+  lineId      Int       @unique @map("line_id")
+  customText  String?   @map("custom_text")
+  imageUrl    String?   @map("image_url")
+  checkStatus String    @default("pending") @map("check_status") // pending | approved | rejected
+  checkedAt   DateTime? @map("checked_at")
+
+  line OrderLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+
+  @@map("personalisations")
+}
+
+model Payment {
+  id          Int       @id @default(autoincrement()) @map("payment_id")
+  webOrderNo  String?   @map("web_order_no") // null for a failed attempt that never became an order
+  method      String // IDEAL | CARD | PAYPAL | INVOICE
+  amountCents Int       @map("amount_cents")
+  status      String // paid | failed
+  paidAt      DateTime? @map("paid_at")
+
+  order CustomerOrder? @relation(fields: [webOrderNo], references: [webOrderNo], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model Invoice {
+  invoiceNo  String   @id @map("invoice_no") // INV-nnnn
+  webOrderNo String   @unique @map("web_order_no")
+  totalCents Int      @map("total_cents")
+  issuedAt   DateTime @default(now()) @map("issued_at")
+
+  order CustomerOrder @relation(fields: [webOrderNo], references: [webOrderNo], onDelete: Cascade)
+
+  @@map("invoices")
+}
+
+model Complaint {
+  id         Int      @id @default(autoincrement()) @map("complaint_id")
+  customerId Int      @map("customer_id")
+  webOrderNo String   @map("web_order_no")
+  type       String // complaint | return
+  message    String
+  status     String   @default("open") // open | closed
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  customer Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  order    CustomerOrder @relation(fields: [webOrderNo], references: [webOrderNo], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@map("complaints")
+}
