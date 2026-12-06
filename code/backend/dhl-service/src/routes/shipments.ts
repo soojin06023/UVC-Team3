@@ -26,12 +26,10 @@ shipmentsRouter.get(
         const due = nextAutoAt(s.shipmentNo, lastUpdate, automation.since, automation.stepSeconds);
         const moves = automation.enabled && !FINAL_STATUSES.includes(s.status) && nextStatus(s.status) !== null;
         const start = Math.max(lastUpdate.getTime(), automation.since.getTime());
-        return {
-          ...s,
-          auto: moves
-            ? { remainingMs: Math.max(0, due.getTime() - now), totalMs: Math.max(1000, due.getTime() - start), next: nextStatus(s.status) }
-            : null,
-        };
+        let auto = null;
+        if (moves && s.incidents.length) auto = { waiting: true }; // open incident: waits for the planner
+        else if (moves) auto = { remainingMs: Math.max(0, due.getTime() - now), totalMs: Math.max(1000, due.getTime() - start), next: nextStatus(s.status) };
+        return { ...s, auto };
       }),
     );
   }),

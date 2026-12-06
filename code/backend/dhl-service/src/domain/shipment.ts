@@ -189,7 +189,8 @@ export type TransportRequest = z.infer<typeof transportRequestSchema>;
 
 /**
  * Auto-processing: the status a shipment moves to on its own.
- * International shipments can be held at customs once (chance 0..1); a customs hold or failed delivery then continues.
+ * International shipments can be held at customs once (chance 0..1). Shipments with an open incident
+ * (customs hold, failed delivery, damage, ...) are not moved: they wait for the planner to resolve it.
  */
 export function autoNextStatus(scope: string, current: string, wasAtCustoms: boolean, random: number, customsChance: number): Status | null {
   if (scope === 'international' && current === 'IN_TRANSIT' && !wasAtCustoms && random < customsChance) return 'HELD_AT_CUSTOMS';
@@ -242,4 +243,14 @@ export function nextAutoAt(shipmentNo: string, lastUpdate: Date, since: Date, st
   const step = stepSeconds * 1000;
   if (lastUpdate >= since) return new Date(lastUpdate.getTime() + step);
   return new Date(since.getTime() + step * (0.5 + 0.5 * spreadFor(shipmentNo)));
+}
+
+/**
+ * Resolving these incidents also moves the shipment on (activity diagram: "Resolve customs hold, set In transit";
+ * a failed delivery is retried). Other incidents (damage, delay, ...) only unblock auto-processing.
+ */
+export function statusAfterResolve(status: string, incidentType: string): Status | null {
+  if (status === 'HELD_AT_CUSTOMS' && incidentType === 'customs') return 'IN_TRANSIT';
+  if (status === 'FAILED' && incidentType === 'failed') return 'OUT_FOR_DELIVERY';
+  return null;
 }

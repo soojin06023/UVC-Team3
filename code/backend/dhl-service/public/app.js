@@ -60,6 +60,7 @@ let refreshQueued = false;
 
 function progressBar(s) {
   if (!s.auto) return '';
+  if (s.auto.waiting) return `<div class="waiting" title="Auto-processing skips this shipment until the incident is resolved">Waiting for planner</div>`;
   return `<div class="progress" data-remaining="${s.auto.remainingMs}" data-total="${s.auto.totalMs}" title="Auto-processing moves this shipment to ${label(s.auto.next)}">
       <div class="progress-track"><div class="progress-fill"></div></div>
       <span class="progress-label"></span>
@@ -107,7 +108,9 @@ function renderRows(shipments) {
           <td>
             <div class="actions" data-stop>
               <select data-action="set">${options}</select>
-              <button class="primary" data-action="advance" ${next ? '' : 'disabled'} title="${next ? `Move to ${label(next)}` : 'No next step'}">Next step</button>
+              ${s.incidents.length
+                ? `<button class="primary resolve-btn" data-action="resolve" title="Resolve the open ${esc(s.incidents.map((i) => i.type).join(', '))} incident">Resolve incident</button>`
+                : `<button class="primary" data-action="advance" ${next ? '' : 'disabled'} title="${next ? `Move to ${label(next)}` : 'No next step'}">Next step</button>`}
             </div>
           </td>
         </tr>`;
@@ -288,6 +291,22 @@ async function openNewShipment() {
   });
 }
 
+// "Resolve incident" button: resolves every open incident of the shipment.
+// A customs hold then goes back to In transit and a failed delivery is retried (server side).
+async function resolveOpenIncidents(shipmentNo) {
+  try {
+    const s = await api(`shipments/${encodeURIComponent(shipmentNo)}`);
+    let latest = s;
+    for (const i of s.incidents.filter((x) => x.status === 'open')) {
+      latest = await api(`shipments/${encodeURIComponent(shipmentNo)}/incidents/${i.id}/resolve`, { method: 'POST', body: '{}' });
+    }
+    showMessage(`${shipmentNo} resolved, now ${label(latest.status)}`);
+  } catch (err) {
+    showMessage(err.message, 'error');
+  }
+  await refresh();
+}
+
 // ---------- Detail panel ----------
 
 const toLocalInput = (d) => (d ? new Date(new Date(d).getTime() - new Date(d).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '');
@@ -456,6 +475,7 @@ $('#rows').addEventListener('click', (e) => {
   const row = e.target.closest('tr');
   if (!row) return;
   if (e.target.dataset.action === 'advance') return advance(row.dataset.no);
+  if (e.target.dataset.action === 'resolve') return resolveOpenIncidents(row.dataset.no);
   if (e.target.closest('[data-stop]')) return; // clicks on the dropdown shouldn't open the panel
   openDetail(row.dataset.no);
 });

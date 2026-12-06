@@ -106,3 +106,5 @@ button.secondary { background: #fff; border: 1px solid #bbb; border-radius: 4px;
 .progress-track { height: 5px; background: #ececec; border-radius: 3px; overflow: hidden; }
 .progress-fill { height: 100%; width: 0; background: var(--red); transition: width 0.2s linear; }
 .progress-label { font-size: 11px; color: var(--muted); }
+.waiting { margin-top: 6px; font-size: 11px; color: var(--red); font-weight: 600; }
+button.resolve-btn { background: #8a1c1c; white-space: nowrap; }

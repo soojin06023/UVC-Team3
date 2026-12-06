@@ -5,7 +5,7 @@ The DHL service of the control tower. It holds DHL shipments, split into **Inter
 How shipments flow through DHL:
 
 1. **In:** other services (Novelty Goods, Warehouse, PRINTZ, …) send a transport request. They push it to `POST /transport-requests`, or DHL pulls it from them (`SOURCE_SERVICES`). DHL registers it as *Booked* and gives it a tracking number.
-2. **Processing:** auto-processing moves each shipment to the next status by itself, at demo speed (every 30 s by default). International shipments are sometimes held at customs. The planner can pause this and change any shipment by hand. In the demo you don't have to wait two weeks for a package.
+2. **Processing:** auto-processing moves each shipment to the next status by itself, at demo speed (every 30 s by default). International shipments are sometimes held at customs. A shipment with an open incident (customs hold, failed delivery, damage, …) stops there and waits for the planner: resolving a customs hold sets it back to *In transit*, resolving a failed delivery retries it (*Out for delivery*), other incidents just let it continue. The planner can pause this and change any shipment by hand. In the demo you don't have to wait two weeks for a package.
 3. **Out:** every change is stored as a tracking event and passed to the control tower: pushed to `CONTROL_TOWER_URL` when it's set, and always available at `GET /status-feed`.
 
 The data model follows the DHL ERD in the design document: `Party`, `Shipment`, `ShipmentLine`, `TrackingEvent` and `Incident`. The statuses follow the DHL activity diagram.
@@ -29,11 +29,12 @@ Open **http://localhost:4002** for the planner screen. With Docker Compose (from
 ## The planner screen
 
 - **Auto-processing** switch and speed (top right): shipments move on by themselves, or pause it and do everything by hand.
-- A **progress bar** under each status fills up until auto-processing moves that shipment on ("next step in 12 s"). It restarts when you change the shipment by hand and disappears when auto-processing is paused. Shipments that were already there when auto-processing started get their first step spread over half to one step, so they don't all change at once.
+- A **progress bar** under each status fills up until auto-processing moves that shipment on ("next step in 12 s"). It restarts when you change the shipment by hand, shows "Waiting for planner" while an incident is open, and disappears when auto-processing is paused. Shipments that were already there when auto-processing started get their first step spread over half to one step, so they don't all change at once.
 - **Simulate incoming request** pretends Novelty Goods, the Warehouse or PRINTZ sent a transport request, for demos before those services exist.
 - **+ New shipment** receives a transport request: pick sender and receiver, order number, priority, size, weight, dates and items. The screen shows whether it becomes International or Local, and it is registered as *Booked* with the next number (e.g. `DHL-L-0006`).
 - Two tabs: **International** (`DHL-I-nnnn`) and **Local (Netherlands)** (`DHL-L-nnnn`), each with its number of shipments.
 - Per row: sender → receiver, order number of the other service, priority (B2B first), status, ETA (red when late) and the last tracking event.
+- **Resolve incident** replaces *Next step* while a shipment has an open incident (customs hold, failed delivery, damage, …). It resolves the incident; a customs hold then goes back to *In transit* and a failed delivery is retried.
 - **Next step** moves a shipment along the normal flow: Booked → Picked up → In transit → Out for delivery → Delivered.
 - The status dropdown sets any status directly, e.g. *Held at customs* or *Failed* to show an incident.
 - Click a row for the details: contents, a status form with location and note, planning (ETA, planned pickup, priority), incidents (report an exception, resolve it) and the full tracking history.

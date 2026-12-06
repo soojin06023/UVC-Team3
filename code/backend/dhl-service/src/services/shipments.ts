@@ -13,6 +13,7 @@ import {
   resolvesIncidents,
   roleFromOrderNo,
   scopeFor,
+  statusAfterResolve,
 } from '../domain/shipment.js';
 
 export const listInclude = {
@@ -175,11 +176,18 @@ export async function resolveIncident(shipmentNo: string, incidentId: number) {
   if (incident.status === 'resolved') throw new HttpError(409, 'Incident is already resolved');
   const now = new Date();
   await prisma.incident.update({ where: { id: incidentId }, data: { status: 'resolved', resolvedAt: now } });
+  const note = `${incident.type[0].toUpperCase()}${incident.type.slice(1)} incident resolved`;
+  const next = statusAfterResolve(shipment.status, incident.type);
+  if (!next) {
+    // Same status, but recorded in the tracking history; also restarts the auto-processing timer
+    await prisma.trackingEvent.create({ data: { shipmentNo, status: shipment.status, location: incident.location, occurredAt: now, note } });
+  }
 
   void notifyControlTower({
     service: 'dhl', type: 'shipment.incident_resolved', shipmentNo, scope: shipment.scope, status: shipment.status,
     location: incident.location, occurredAt: now, sourceOrderNo: shipment.sourceOrderNo, priority: shipment.priority,
     eta: shipment.eta, incident: { type: incident.type, effect: incident.effect }, changedBy: 'planner',
   });
+  if (next) return changeStatus(shipmentNo, next, 'planner', undefined, note);
   return prisma.shipment.findUnique({ where: { shipmentNo }, include: detailInclude });
 }

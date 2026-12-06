@@ -6,15 +6,16 @@ import { FINAL_STATUSES, autoNextStatus, nextAutoAt } from '../domain/shipment.j
 // Checked every second, so a shipment moves within a second of its progress bar filling up
 const TICK_MS = 1000;
 
-/** One round: every unfinished shipment whose time is up (see nextAutoAt) moves one step. */
+/** One round: every unfinished shipment without an open incident whose time is up (see nextAutoAt) moves one step. */
 export async function autoProcessOnce(now = new Date()) {
   const shipments = await prisma.shipment.findMany({
     where: { status: { notIn: [...FINAL_STATUSES] } },
-    include: { events: { orderBy: { occurredAt: 'desc' } } },
+    include: { events: { orderBy: { occurredAt: 'desc' } }, incidents: { where: { status: 'open' } } },
   });
 
   let moved = 0;
   for (const s of shipments) {
+    if (s.incidents.length) continue; // waits for the planner to resolve the incident
     const lastUpdate = s.events[0]?.occurredAt ?? s.createdAt;
     if (nextAutoAt(s.shipmentNo, lastUpdate, automation.since, automation.stepSeconds) > now) continue;
     const wasAtCustoms = s.events.some((e) => e.status === 'HELD_AT_CUSTOMS');

@@ -9,6 +9,7 @@ import {
   locationFor,
   nextAutoAt,
   spreadFor,
+  statusAfterResolve,
   parseSource,
   sourceForOrder,
   roleFromOrderNo,
@@ -234,5 +235,19 @@ describe('auto-processing timer (progress bar)', () => {
 
   it('gives neighbouring shipment numbers different start times', () => {
     expect(Math.abs(spreadFor('DHL-I-0001') - spreadFor('DHL-I-0002'))).toBeGreaterThan(0.05);
+  });
+});
+
+describe('resolving an incident', () => {
+  it('sets a customs hold back to In transit', () => {
+    expect(statusAfterResolve('HELD_AT_CUSTOMS', 'customs')).toBe('IN_TRANSIT');
+  });
+
+  it('retries a failed delivery', () => {
+    expect(statusAfterResolve('FAILED', 'failed')).toBe('OUT_FOR_DELIVERY');
+  });
+
+  it('keeps the status for other incidents', () => {
+    expect(statusAfterResolve('IN_TRANSIT', 'damage')).toBeNull();
   });
 });
