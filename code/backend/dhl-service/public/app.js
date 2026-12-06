@@ -52,7 +52,40 @@ async function loadShipments() {
   }
 }
 
+// ---------- Auto-processing progress bars ----------
+// The server says how long each shipment has left (remainingMs of totalMs); the bars count down locally.
+
+let barsFetchedAt = performance.now();
+let refreshQueued = false;
+
+function progressBar(s) {
+  if (!s.auto) return '';
+  return `<div class="progress" data-remaining="${s.auto.remainingMs}" data-total="${s.auto.totalMs}" title="Auto-processing moves this shipment to ${label(s.auto.next)}">
+      <div class="progress-track"><div class="progress-fill"></div></div>
+      <span class="progress-label"></span>
+    </div>`;
+}
+
+function updateBars() {
+  const elapsed = performance.now() - barsFetchedAt;
+  let due = false;
+  document.querySelectorAll('.progress').forEach((bar) => {
+    const total = Number(bar.dataset.total);
+    const left = Math.max(0, Number(bar.dataset.remaining) - elapsed);
+    bar.querySelector('.progress-fill').style.width = `${Math.min(100, 100 - (left / total) * 100)}%`;
+    bar.querySelector('.progress-label').textContent = left > 0 ? `next step in ${Math.ceil(left / 1000)} s` : 'moving…';
+    if (left <= 0) due = true;
+  });
+  // Pick up the new status right after the server moved it (it checks every second)
+  if (due && !refreshQueued) {
+    refreshQueued = true;
+    setTimeout(() => refresh(true).finally(() => (refreshQueued = false)), 1200);
+  }
+}
+setInterval(updateBars, 200);
+
 function renderRows(shipments) {
+  barsFetchedAt = performance.now();
   $('#empty').hidden = shipments.length > 0;
   $('#rows').innerHTML = shipments
     .map((s) => {
@@ -68,7 +101,7 @@ function renderRows(shipments) {
           <td>${esc(s.sender.name)} → ${esc(s.receiver.name)}<div class="sub">${esc(s.sender.country)} → ${esc(s.receiver.country)}</div></td>
           <td>${esc(s.sourceOrderNo)}<div class="sub">${s._count.lines} line(s), ${s.weightKg} kg</div></td>
           <td>${esc(s.priority)}</td>
-          <td><span class="badge ${esc(s.status)}">${label(s.status)}</span></td>
+          <td><span class="badge ${esc(s.status)}">${label(s.status)}</span>${progressBar(s)}</td>
           <td class="${late ? 'late' : ''}">${fmt(s.eta)}</td>
           <td>${last ? `${fmt(last.occurredAt)}<div class="sub">${esc(last.location)}</div>` : '–'}</td>
           <td>
@@ -80,6 +113,7 @@ function renderRows(shipments) {
         </tr>`;
     })
     .join('');
+  updateBars();
 }
 
 async function setStatus(shipmentNo, status, location, note) {
@@ -141,6 +175,7 @@ async function saveAutomation(changes) {
     showMessage(err.message, 'error');
   }
   loadAutomation();
+  loadShipments(); // bars appear, restart or disappear
 }
 
 $('#auto-enabled').addEventListener('change', (e) => saveAutomation({ enabled: e.target.checked }));

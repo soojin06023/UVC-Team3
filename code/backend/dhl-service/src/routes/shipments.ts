@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { asyncHandler, HttpError } from '../middleware/errorHandling.js';
-import { createShipmentSchema, incidentSchema, listQuerySchema, nextStatus, shipmentUpdateSchema, statusChangeSchema } from '../domain/shipment.js';
+import { FINAL_STATUSES, createShipmentSchema, incidentSchema, listQuerySchema, nextAutoAt, nextStatus, shipmentUpdateSchema, statusChangeSchema } from '../domain/shipment.js';
+import { automation } from '../services/automation.js';
 import { changeStatus, detailInclude, findShipment, listInclude, registerShipment, reportIncident, resolveIncident } from '../services/shipments.js';
 
 export const shipmentsRouter = Router();
@@ -17,7 +18,22 @@ shipmentsRouter.get(
       // B2B first (activity diagram: priority list), then newest
       orderBy: [{ priority: 'asc' }, { createdAt: 'desc' }],
     });
-    res.json(shipments);
+    // For the progress bar: when auto-processing moves each shipment on (null when it won't)
+    const now = Date.now();
+    res.json(
+      shipments.map((s) => {
+        const lastUpdate = s.events[0]?.occurredAt ?? s.createdAt;
+        const due = nextAutoAt(s.shipmentNo, lastUpdate, automation.since, automation.stepSeconds);
+        const moves = automation.enabled && !FINAL_STATUSES.includes(s.status) && nextStatus(s.status) !== null;
+        const start = Math.max(lastUpdate.getTime(), automation.since.getTime());
+        return {
+          ...s,
+          auto: moves
+            ? { remainingMs: Math.max(0, due.getTime() - now), totalMs: Math.max(1000, due.getTime() - start), next: nextStatus(s.status) }
+            : null,
+        };
+      }),
+    );
   }),
 );
 

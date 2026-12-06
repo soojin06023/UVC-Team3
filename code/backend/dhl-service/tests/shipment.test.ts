@@ -7,6 +7,8 @@ import {
   incidentFor,
   incidentSchema,
   locationFor,
+  nextAutoAt,
+  spreadFor,
   parseSource,
   sourceForOrder,
   roleFromOrderNo,
@@ -210,5 +212,27 @@ describe('reporting an exception', () => {
 
   it('rejects an unknown type', () => {
     expect(incidentSchema.safeParse({ type: 'aliens', effect: 'time' }).success).toBe(false);
+  });
+});
+
+describe('auto-processing timer (progress bar)', () => {
+  const since = new Date('2026-12-06T12:00:00Z');
+
+  it('moves a shipment stepSeconds after its last update', () => {
+    const last = new Date('2026-12-06T12:05:00Z');
+    expect(nextAutoAt('DHL-L-0001', last, since, 30).toISOString()).toBe('2026-12-06T12:05:30.000Z');
+  });
+
+  it('spreads the first step of older shipments over half to one step after the start', () => {
+    const old = new Date('2026-12-01T00:00:00Z');
+    for (const no of ['DHL-I-0001', 'DHL-I-0002', 'DHL-L-0001', 'DHL-L-0002']) {
+      const wait = nextAutoAt(no, old, since, 30).getTime() - since.getTime();
+      expect(wait).toBeGreaterThanOrEqual(15000);
+      expect(wait).toBeLessThanOrEqual(30000);
+    }
+  });
+
+  it('gives neighbouring shipment numbers different start times', () => {
+    expect(Math.abs(spreadFor('DHL-I-0001') - spreadFor('DHL-I-0002'))).toBeGreaterThan(0.05);
   });
 });

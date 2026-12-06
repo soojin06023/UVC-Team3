@@ -101,3 +101,8 @@ button.secondary { background: #fff; border: 1px solid #bbb; border-radius: 4px;
 .by { font-size: 11px; color: var(--muted); margin-left: 4px; }
 .incident .resolve { float: right; font-size: 12px; padding: 2px 8px; }
 .incident-form { margin-top: 8px; }
+
+.progress { margin-top: 6px; width: 130px; }
+.progress-track { height: 5px; background: #ececec; border-radius: 3px; overflow: hidden; }
+.progress-fill { height: 100%; width: 0; background: var(--red); transition: width 0.2s linear; }
+.progress-label { font-size: 11px; color: var(--muted); }

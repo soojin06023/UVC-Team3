@@ -224,3 +224,22 @@ export const incidentSchema = z.object({
   effect: z.enum(INCIDENT_EFFECTS),
   location: z.string().trim().min(1).max(120).optional(),
 });
+
+/** Stable number 0..1 per shipment, so its first automatic step is spread out but always the same. */
+export function spreadFor(shipmentNo: string): number {
+  // FNV-1a: DHL-L-0001 and DHL-L-0002 end up far apart
+  let h = 0x811c9dc5;
+  for (const c of shipmentNo) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
+  return (h % 1000) / 1000;
+}
+
+/**
+ * When auto-processing moves this shipment on: stepSeconds after its last update.
+ * Shipments last updated before auto-processing (re)started get their first step spread over
+ * 0.5–1 step after the start, so they don't all change at the same moment.
+ */
+export function nextAutoAt(shipmentNo: string, lastUpdate: Date, since: Date, stepSeconds: number): Date {
+  const step = stepSeconds * 1000;
+  if (lastUpdate >= since) return new Date(lastUpdate.getTime() + step);
+  return new Date(since.getTime() + step * (0.5 + 0.5 * spreadFor(shipmentNo)));
+}

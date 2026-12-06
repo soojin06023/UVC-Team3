@@ -1,18 +1,13 @@
 import { prisma } from '../lib/prisma.js';
 import { automation } from '../services/automation.js';
 import { changeStatus } from '../services/shipments.js';
-import { FINAL_STATUSES, autoNextStatus } from '../domain/shipment.js';
+import { FINAL_STATUSES, autoNextStatus, nextAutoAt } from '../domain/shipment.js';
 
-const TICK_MS = 5000;
+// Checked every second, so a shipment moves within a second of its progress bar filling up
+const TICK_MS = 1000;
 
-/**
- * One round: an unfinished shipment moves one step once it has been in its status for stepSeconds
- * (counted from when auto-processing started, for older data). `spread` (0..1) is the chance it moves
- * in this round once it's due, so shipments don't all change at the same moment.
- */
-export async function autoProcessOnce(now = new Date(), spread = 0.5) {
-  const cutoff = new Date(now.getTime() - automation.stepSeconds * 1000);
-  if (automation.since > cutoff) return 0;
+/** One round: every unfinished shipment whose time is up (see nextAutoAt) moves one step. */
+export async function autoProcessOnce(now = new Date()) {
   const shipments = await prisma.shipment.findMany({
     where: { status: { notIn: [...FINAL_STATUSES] } },
     include: { events: { orderBy: { occurredAt: 'desc' } } },
@@ -20,9 +15,8 @@ export async function autoProcessOnce(now = new Date(), spread = 0.5) {
 
   let moved = 0;
   for (const s of shipments) {
-    const last = s.events[0];
-    if (last && last.occurredAt > cutoff) continue;
-    if (Math.random() > spread) continue;
+    const lastUpdate = s.events[0]?.occurredAt ?? s.createdAt;
+    if (nextAutoAt(s.shipmentNo, lastUpdate, automation.since, automation.stepSeconds) > now) continue;
     const wasAtCustoms = s.events.some((e) => e.status === 'HELD_AT_CUSTOMS');
     const next = autoNextStatus(s.scope, s.status, wasAtCustoms, Math.random(), automation.customsChance);
     if (!next) continue;

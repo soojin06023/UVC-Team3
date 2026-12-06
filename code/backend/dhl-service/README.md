@@ -29,6 +29,7 @@ Open **http://localhost:4002** for the planner screen. With Docker Compose (from
 ## The planner screen
 
 - **Auto-processing** switch and speed (top right): shipments move on by themselves, or pause it and do everything by hand.
+- A **progress bar** under each status fills up until auto-processing moves that shipment on ("next step in 12 s"). It restarts when you change the shipment by hand and disappears when auto-processing is paused. Shipments that were already there when auto-processing started get their first step spread over half to one step, so they don't all change at once.
 - **Simulate incoming request** pretends Novelty Goods, the Warehouse or PRINTZ sent a transport request, for demos before those services exist.
 - **+ New shipment** receives a transport request: pick sender and receiver, order number, priority, size, weight, dates and items. The screen shows whether it becomes International or Local, and it is registered as *Booked* with the next number (e.g. `DHL-L-0006`).
 - Two tabs: **International** (`DHL-I-nnnn`) and **Local (Netherlands)** (`DHL-L-nnnn`), each with its number of shipments.
