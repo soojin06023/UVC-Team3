@@ -1,0 +1,71 @@
+# Local-only supplier stack overlay. Use with docker-compose.yml and -p novelty-goods.
+# Existing local development servers use 4001/4005/5175; this stack uses 3015/5185.
+services:
+  auth-service:
+    ports: !override []
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set a local JWT_SECRET before starting}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api-gateway-service:
+    ports: !override
+      - "127.0.0.1:3015:3000"
+    environment:
+      NOVELTY_GOODS_SERVICE_URL: http://novelty-goods-service:4005
+
+  novelty-goods-migrate:
+    build:
+      context: ./novelty-goods-service
+      target: migration
+    environment:
+      DATABASE_URL: file:/data/database.sqlite
+      SEED_DATABASE: ${NOVELTY_SEED_DATABASE:-true}
+    volumes:
+      - novelty-goods-data:/data
+    restart: "no"
+
+  novelty-goods-service:
+    build:
+      context: ./novelty-goods-service
+      target: runtime
+    environment:
+      DATABASE_URL: file:/data/database.sqlite
+      AUTH_SERVICE_URL: http://auth-service:4001
+      MONITOR_EMAILS: ${NOVELTY_MONITOR_EMAILS:-student@example.com}
+      SUPPLIER_SERVICE_KEY: ${SUPPLIER_SERVICE_KEY:?Set a local SUPPLIER_SERVICE_KEY before starting}
+      DHL_SERVICE_URL: ${NOVELTY_DHL_URL:-}
+      DEMO_MODE: "false"
+    volumes:
+      - novelty-goods-data:/data
+    depends_on:
+      novelty-goods-migrate:
+        condition: service_completed_successfully
+      auth-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4005/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  novelty-goods-frontend:
+    build: ../frontend/novelty-goods
+    environment:
+      ORIGIN: http://localhost:5185
+      AUTH_SERVICE_URL: http://api-gateway-service:3000
+      SUPPLIER_API_URL: http://api-gateway-service:3000/novelty-goods
+      REFRESH_SECONDS: "15"
+    ports:
+      - "127.0.0.1:5185:5175"
+    depends_on:
+      novelty-goods-service:
+        condition: service_healthy
+      api-gateway-service:
+        condition: service_started
+
+volumes:
+  novelty-goods-data:

@@ -1,0 +1,27 @@
+name: Novelty Goods frontend CI
+on:
+  push:
+    paths:
+      - 'code/frontend/novelty-goods/**'
+      - '.github/workflows/novelty-goods-frontend.yml'
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'code/frontend/novelty-goods/**'
+      - '.github/workflows/novelty-goods-frontend.yml'
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: code/frontend/novelty-goods
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: code/frontend/novelty-goods/package-lock.json
+      - run: npm ci
+      - run: npm run type-check
+      - run: npm run build
