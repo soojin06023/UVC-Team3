@@ -8,7 +8,7 @@ const prisma = new PrismaClient({ adapter });
 
 // Replace with the statuses / issue types from your design document
 const statuses = ['Not received','Received', 'In production', 'Shipped', 'Delivered'];
-const issueTypes = ['Damaged print', 'Wrong address', 'Out of stock'];
+const issueTypes = ['Damaged print', 'Broken machine', 'Understaffed', 'Strike'];
 
 async function main() {
   console.log('Starting database seed...');
