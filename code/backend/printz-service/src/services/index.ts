@@ -1,3 +1,3 @@
-export { IssueService } from './IssueService.ts';
-export { OrderService } from './OrderService.ts';
-export { ShipmentService } from './ShipmentService.ts';
+export { IssueService } from './IssueService.js';
+export { OrderService } from './OrderService.js';
+export { ShipmentService } from './ShipmentService.js';
