@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DHL – Shipment Control</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="wordmark">DHL</span>
+      <span class="divider"></span>
+      <span class="product">Shipment Control</span>
+    </div>
+    <div class="auto">
+      <label class="switch" title="Shipments move to the next status by themselves">
+        <input type="checkbox" id="auto-enabled" />
+                Auto-processing
+      </label>
+      <label class="speed">every
+        <select id="auto-step">
+          <option value="10">10 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="300">5 min</option>
+        </select>
+      </label>
+      <span class="refresh" id="refresh">Updated –</span>
+    </div>
+  </header>
+
+
+  <div class="layout">
+  <aside class="tree-panel">
+    <div class="panel-title">Routes</div>
+    <input type="search" id="route-filter" placeholder="Filter routes, e.g. Utrecht" aria-label="Filter routes" />
+    <nav id="tree" class="tree" aria-label="Routes"></nav>
+  </aside>
+
+  <main>
+    <div class="crumbs" id="crumbs"></div>
+    <p class="kpis" id="kpis"></p>
+    <div class="toolbar">
+      <button class="primary" id="new-shipment"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New shipment</button>
+      <button class="secondary" id="simulate" title="Pretend the Warehouse, PRINTZ or Novelty Goods service sent a transport request">Simulate incoming request</button>
+      <label>Status
+        <select id="status-filter"><option value="">All</option></select>
+      </label>
+      <div id="message" class="message" role="status"></div>
+      <button id="health" class="health" title="Overall status. Click to show only shipments that need attention">
+        <span class="light"></span>
+        <span class="health-body"><span class="health-level">Status</span><span class="health-text">Checking…</span></span>
+      </button>
+    </div>
+
+    <div class="table-wrap">
+    <table class="shipments">
+      <thead>
+        <tr>
+          <th>Shipment</th>
+          <th>From</th>
+          <th>To</th>
+          <th>Order</th>
+          <th>Status</th>
+          <th>ETA</th>
+          <th>Last update</th>
+          <th>Change status</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    </div>
+    <p id="empty" class="empty" hidden>No shipments in this folder.</p>
+    <footer class="connections" id="connections"></footer>
+  </main>
+  </div>
+
+  <aside id="detail" class="detail" hidden>
+    <button class="close" id="close-detail" aria-label="Close">×</button>
+    <div id="detail-body"></div>
+  </aside>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>
