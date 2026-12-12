@@ -25,7 +25,7 @@ Open **http://localhost:5173**. Log in with a demo account (password `supersecre
 
 | Wireflow screen | Path | What the customer does there |
 | --- | --- | --- |
-| Home | `/` | Hero with *Make yours now*, the round categories (discounts, mugs, chocolates, plush), the Christmas banner and gift tiles |
+| Home | `/` | An editorial take on the Figma prototype: a big split hero (the welcome question with *Make yours now* and *Browse all gifts*, next to the woman on a pink panel with the photo collage and a turning *made personal* badge), a scrolling gift ticker, *Shop by category* with the four round categories, *Gifts for every moment* with the Christmas, couple, chocolates and pet pillow tiles, and a *Your photos* block. Its images are in `static/home/`, each used once |
 | Custom gifts | `/custom` | Gifts that take your own photo or text |
 | Discounted gifts | `/discounts` | Gifts with a lower price and a fixed design; sold-out gifts are greyed out (WS-01) |
 | Christmas selection | `/christmas` | The festive gifts |
@@ -39,6 +39,8 @@ Open **http://localhost:5173**. Log in with a demo account (password `supersecre
 | Log in / sign up | `/login`, `/register` | Sign-up asks for business (B2B) or private (B2C), e-mail and phone (WS-04) |
 
 Discount codes for the demo: `WELCOME10` (10% off) and `XMAS15` (15% off). Card details are only checked in the browser (try `4242 4242 4242 4242`) and never sent: there's no payment provider in the demo.
+
+The images in `static/home/` are WebP versions of the team's photos, resized for the web (each under 160 KB). Each image is used only once; the Christmas page header uses the woman in the Christmas hat.
 
 Products are drawn as simple pictures with the customer's text or photo on them (`src/lib/components/ProductArt.svelte`), because there are no product photos yet. Prices are in euros, as Gifts4U is in the Netherlands (the wireflow shows dollars).
 
