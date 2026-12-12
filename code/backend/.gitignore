@@ -13,5 +13,10 @@ Thumbs.db
 .idea/
 .vscode/*
 
+# AI agent tooling folders (generated per service)
+.agents/
+.claude/
+.windsurf/
+
 # Dependencies (should a stray install happen at the root)
 node_modules/
