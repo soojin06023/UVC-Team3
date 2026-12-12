@@ -3,15 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DHL – Shipments</title>
+  <title>DHL – Shipment Control</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">DHL <span>Shipments</span></div>
+    <div class="brand">
+      <span class="wordmark">DHL</span>
+      <span class="divider"></span>
+      <span class="product">Shipment Control</span>
+    </div>
     <div class="auto">
       <label class="switch" title="Shipments move to the next status by themselves">
-        <input type="checkbox" id="auto-enabled" /> Auto-processing
+        <input type="checkbox" id="auto-enabled" />
+                Auto-processing
       </label>
       <label class="speed">every
         <select id="auto-step">
@@ -25,21 +30,24 @@
 
   <div class="layout">
   <aside class="tree-panel">
+    <div class="panel-title">Routes</div>
     <input type="search" id="route-filter" placeholder="Filter routes, e.g. Utrecht" aria-label="Filter routes" />
     <nav id="tree" class="tree" aria-label="Routes"></nav>
   </aside>
 
   <main>
     <div class="crumbs" id="crumbs"></div>
+    <p class="kpis" id="kpis"></p>
     <div class="toolbar">
-      <button class="primary" id="new-shipment">+ New shipment</button>
+      <button class="primary" id="new-shipment"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New shipment</button>
       <button class="secondary" id="simulate" title="Pretend the Warehouse, PRINTZ or Novelty Goods service sent a transport request">Simulate incoming request</button>
       <label>Status
         <select id="status-filter"><option value="">All</option></select>
       </label>
       <div id="message" class="message" role="status"></div>
       <button id="health" class="health" title="Overall status. Click to show only shipments that need attention">
-        <span class="light"></span><span class="health-text">Checking…</span>
+        <span class="light"></span>
+        <span class="health-body"><span class="health-level">Status</span><span class="health-text">Checking…</span></span>
       </button>
     </div>
 

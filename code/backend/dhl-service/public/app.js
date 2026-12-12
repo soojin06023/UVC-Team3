@@ -10,6 +10,16 @@ const state = { scope: null, origin: null, destination: null, status: '', attent
 const SCOPE_LABEL = { international: 'International', local: 'Local (Netherlands)' };
 
 const $ = (sel) => document.querySelector(sel);
+
+// Small line icons (instead of emoji), drawn with the current text colour
+const ICONS = {
+  alert: '<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  chevronRight: '<path d="m9 6 6 6-6 6"/>',
+  chevronDown: '<path d="m6 9 6 6 6-6"/>',
+  check: '<path d="m5 12 5 5 9-10"/>',
+};
+const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 // Names that read better than the code name; everything else: BOOKED → Booked, IN_TRANSIT → In transit
 const LABELS = { STRIKE: 'Strikes in the region', UNKNOWN: 'Status unknown', strike: 'Strikes in the region', unknown: 'Status unknown' };
 const label = (s) => LABELS[s] ?? s.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
@@ -46,6 +56,7 @@ async function loadHealth() {
     const h = await api('shipments/health');
     const el = $('#health');
     el.className = `health ${h.level}${state.attention ? ' active' : ''}`;
+    el.querySelector('.health-level').textContent = { green: 'All clear', orange: 'Attention', red: 'Action needed' }[h.level];
     el.querySelector('.health-text').textContent = h.problems.length ? h.problems.join(' · ') : 'All shipments on track';
     el.title = `${h.problems.length ? h.problems.join('\n') : 'Nothing needs attention'}\n\n${state.attention ? 'Click to show all shipments' : 'Click to show only shipments that need attention'}`;
   } catch {
@@ -83,11 +94,11 @@ function renderTree() {
   const node = (key, name, n, hasChildren, depth) => {
     const open = q || state.expanded.has(key);
     return `<div class="node ${key === selected ? 'selected' : ''} ${n.count ? '' : 'dim'}" data-key="${esc(key)}" style="--depth:${depth}">
-      <span class="caret" data-toggle="${esc(key)}">${hasChildren ? (open ? '▾' : '▸') : ''}</span>
+      <span class="caret" data-toggle="${esc(key)}">${hasChildren ? icon(open ? 'chevronDown' : 'chevronRight') : ''}</span>
       <span class="dot ${n.openIncidents ? 'red' : n.late ? 'orange' : n.count ? 'green' : ''}"></span>
       <span class="name" title="${esc(name)}">${esc(name)}</span>
-      ${n.openIncidents ? `<span class="warn" title="Open incidents">⚠ ${n.openIncidents}</span>` : ''}
-      ${n.late ? `<span class="late" title="Late shipments">⏱ ${n.late}</span>` : ''}
+      ${n.openIncidents ? `<span class="warn" title="Open incidents">${icon('alert')}${n.openIncidents}</span>` : ''}
+      ${n.late ? `<span class="late" title="Late shipments">${icon('clock')}${n.late}</span>` : ''}
       <span class="count">${n.count}</span>
     </div>`;
   };
@@ -117,7 +128,7 @@ function renderTree() {
   $('#tree').innerHTML = html + '</ul>';
 
   const where = [state.scope && SCOPE_LABEL[state.scope], state.origin && `From ${state.origin}`, state.destination && `→ ${state.destination}`].filter(Boolean);
-  $('#crumbs').innerHTML = `${where.length ? `All shipments › ${where.slice(0, -1).map(esc).join(' › ')}` : 'DHL'}<strong>${esc(where.at(-1) ?? 'All shipments')}${state.attention ? ' · needs attention' : ''}</strong>`;
+  $('#crumbs').innerHTML = `<span class="trail">${where.length ? ['All shipments', ...where.slice(0, -1).map(esc)].join(' / ') : 'Overview'}</span><h1>${esc(where.at(-1) ?? 'All shipments')}${state.attention ? '<span class="attention-tag">Needs attention</span>' : ''}</h1>`;
 }
 
 function selectNode({ scope = null, origin = null, destination = null }) {
@@ -219,10 +230,11 @@ function rowHtml(s, completed) {
     .map((st) => `<option value="${st}" ${st === s.status ? 'selected' : ''}>${label(st)}</option>`)
     .join('');
   const next = NEXT[s.status];
-  const classes = [s.shipmentNo === state.highlight ? 'new' : '', completed ? 'completed' : '', lingering ? 'lingering' : '', completed && justMoved.has(s.shipmentNo) ? 'arrived' : ''];
+  const tone = s.incidents.length ? 'tone-red' : late ? 'tone-amber' : completed || lingering ? 'tone-done' : 'tone-ok';
+  const classes = [tone, s.shipmentNo === state.highlight ? 'new' : '', completed ? 'completed' : '', lingering ? 'lingering' : '', completed && justMoved.has(s.shipmentNo) ? 'arrived' : ''];
   return `
     <tr data-no="${esc(s.shipmentNo)}" class="${classes.join(' ')}">
-      <td class="no">${esc(s.shipmentNo)}${s.incidents.length ? ' ⚠️' : ''}</td>
+      <td class="no">${esc(s.shipmentNo)}${s.incidents.length ? `<span class="row-alert" title="Open incident">${icon('alert')}</span>` : ''}</td>
       ${partyCell(s.sender)}
       ${partyCell(s.receiver)}
       <td class="nowrap">${esc(s.sourceOrderNo)} <span class="prio ${esc(s.priority)}" title="Priority">${esc(s.priority)}</span><div class="sub">${s._count.lines} line(s), ${s.weightKg} kg</div></td>
@@ -265,10 +277,28 @@ function drawRows() {
     `<tr class="section"><td colspan="8">Ongoing <span class="count">${ongoing.length}</span></td></tr>` +
     (ongoing.length ? ongoing.map((s) => rowHtml(s, false)).join('') : '<tr class="section-empty"><td colspan="8">No ongoing shipments here.</td></tr>') +
     (completed.length
-      ? `<tr class="section completed-head" data-toggle-completed><td colspan="8"><span class="caret">${state.completedOpen ? '▾' : '▸'}</span> Completed (delivered or returned) <span class="count">${completed.length}</span></td></tr>` +
+      ? `<tr class="section completed-head" data-toggle-completed><td colspan="8"><span class="caret">${icon(state.completedOpen ? 'chevronDown' : 'chevronRight')}</span>Completed <span class="section-sub">delivered or returned</span><span class="count">${completed.length}</span></td></tr>` +
         (state.completedOpen ? completed.map((s) => rowHtml(s, true)).join('') : '')
       : '');
+  renderKpis();
   updateBars();
+}
+
+// Key figures for the selected folder (from the list on screen)
+function renderKpis() {
+  const active = lastList.filter((s) => !['DELIVERED', 'RETURNED'].includes(s.status));
+  const late = active.filter((s) => s.eta && new Date(s.eta) < new Date()).length;
+  const incidents = lastList.filter((s) => s.incidents.length).length;
+  const moving = active.filter((s) => ['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(s.status)).length;
+  const delivered = lastList.filter((s) => s.status === 'DELIVERED').length;
+  const part = (value, name, tone = '') => `<span class="${value && tone ? tone : ''}"><b>${value}</b> ${name}</span>`;
+  $('#kpis').innerHTML = [
+    part(active.length, 'ongoing'),
+    part(moving, 'on the road'),
+    part(incidents, incidents === 1 ? 'open incident' : 'open incidents', 'red'),
+    part(late, 'late', 'amber'),
+    part(delivered, 'delivered'),
+  ].join('<span class="sep">·</span>');
 }
 
 async function setStatus(shipmentNo, status, location, note) {
