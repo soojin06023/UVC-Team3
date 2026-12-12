@@ -182,17 +182,29 @@ describe('auto-processing', () => {
     expect(locationFor('DELIVERED', 'local', 'Havenweg 12, Vlissingen', 'Markt 1, Goes')).toBe('Goes');
   });
 
+  const chances = { customs: 0.2, strike: 0.1, unknown: 0.1 };
+
   it('can hold an international shipment at customs once', () => {
-    expect(autoNextStatus('international', 'IN_TRANSIT', false, 0.1, 0.3)).toBe('HELD_AT_CUSTOMS');
-    expect(autoNextStatus('international', 'IN_TRANSIT', true, 0.1, 0.3)).toBe('OUT_FOR_DELIVERY');
+    expect(autoNextStatus('international', 'IN_TRANSIT', [], 0.1, chances)).toBe('HELD_AT_CUSTOMS');
+    expect(autoNextStatus('international', 'IN_TRANSIT', ['HELD_AT_CUSTOMS'], 0.9, chances)).toBe('OUT_FOR_DELIVERY');
+  });
+
+  it('can run into strikes in the region or an unknown status while in transit', () => {
+    expect(autoNextStatus('international', 'IN_TRANSIT', [], 0.25, chances)).toBe('STRIKE');
+    expect(autoNextStatus('international', 'IN_TRANSIT', [], 0.35, chances)).toBe('UNKNOWN');
+    expect(autoNextStatus('local', 'IN_TRANSIT', [], 0.05, chances)).toBe('STRIKE');
+  });
+
+  it('runs into each problem at most once', () => {
+    expect(autoNextStatus('local', 'IN_TRANSIT', ['STRIKE', 'UNKNOWN'], 0.01, chances)).toBe('OUT_FOR_DELIVERY');
   });
 
   it('never sends a local shipment to customs', () => {
-    expect(autoNextStatus('local', 'IN_TRANSIT', false, 0, 1)).toBe('OUT_FOR_DELIVERY');
+    expect(autoNextStatus('local', 'IN_TRANSIT', [], 0, { customs: 1, strike: 0, unknown: 0 })).toBe('OUT_FOR_DELIVERY');
   });
 
   it('stops at Delivered', () => {
-    expect(autoNextStatus('local', 'DELIVERED', false, 0.5, 0.3)).toBeNull();
+    expect(autoNextStatus('local', 'DELIVERED', [], 0.5, chances)).toBeNull();
   });
 });
 
@@ -308,5 +320,23 @@ describe('overall status light', () => {
     expect(isLate(past, 'IN_TRANSIT', now)).toBe(true);
     expect(isLate(past, 'DELIVERED', now)).toBe(false);
     expect(isLate(new Date('2026-12-07T10:00:00Z'), 'IN_TRANSIT', now)).toBe(false);
+  });
+});
+
+describe('strikes in the region and status unknown', () => {
+  it('open an incident, like a customs hold', () => {
+    expect(incidentFor('STRIKE')).toEqual({ type: 'strike', effect: 'time' });
+    expect(incidentFor('UNKNOWN')).toEqual({ type: 'unknown', effect: 'time' });
+  });
+
+  it('go back to In transit when resolved, like a customs hold', () => {
+    expect(statusAfterResolve('STRIKE', 'strike')).toBe('IN_TRANSIT');
+    expect(statusAfterResolve('UNKNOWN', 'unknown')).toBe('IN_TRANSIT');
+    expect(nextStatus('STRIKE')).toBe('IN_TRANSIT');
+  });
+
+  it('are allowed for local shipments too', () => {
+    expect(checkStatusChange('local', 'IN_TRANSIT', 'STRIKE')).toBeNull();
+    expect(checkStatusChange('local', 'IN_TRANSIT', 'UNKNOWN')).toBeNull();
   });
 });

@@ -56,7 +56,7 @@ table.shipments { width: 100%; border-collapse: collapse; background: #fff; bord
 .badge.IN_TRANSIT { background: #fff4cc; color: #8a6a00; }
 .badge.OUT_FOR_DELIVERY { background: #ffe8cc; color: #9a4b00; }
 .badge.DELIVERED { background: #dcf5e3; color: #1b7a35; }
-.badge.HELD_AT_CUSTOMS, .badge.FAILED { background: #fde2e2; color: var(--red); }
+.badge.HELD_AT_CUSTOMS, .badge.FAILED, .badge.STRIKE, .badge.UNKNOWN { background: #fde2e2; color: var(--red); }
 .badge.RETURNED { background: #ece6f7; color: #5b3d99; }
 
 .actions { display: flex; gap: 6px; align-items: center; }

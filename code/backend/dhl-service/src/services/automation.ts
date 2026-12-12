@@ -8,7 +8,11 @@ export const automation = {
   /** Seconds a shipment stays in a status before auto-processing moves it on (demo speed) */
   stepSeconds: num(process.env.AUTO_STEP_SECONDS, 30),
   /** Chance (0..1) that an international shipment is held at customs once */
-  customsChance: num(process.env.AUTO_CUSTOMS_CHANCE, 0.3),
+  customsChance: num(process.env.AUTO_CUSTOMS_CHANCE, 0.2),
+  /** Chance (0..1) that a shipment in transit runs into strikes in the region, once */
+  strikeChance: num(process.env.AUTO_STRIKE_CHANCE, 0.1),
+  /** Chance (0..1) that DHL loses track of a shipment in transit (status unknown), once */
+  unknownChance: num(process.env.AUTO_UNKNOWN_CHANCE, 0.1),
   /** When auto-processing was (re)started: old seed data waits one step after this instead of all moving at once */
   since: new Date(),
 };

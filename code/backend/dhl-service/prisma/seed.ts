@@ -106,6 +106,13 @@ const shipments: {
     ] },
 ];
 
+const SEED_INCIDENTS: Record<string, { type: string; effect: string }> = {
+  HELD_AT_CUSTOMS: { type: 'customs', effect: 'time' },
+  STRIKE: { type: 'strike', effect: 'time' },
+  UNKNOWN: { type: 'unknown', effect: 'time' },
+  FAILED: { type: 'failed', effect: 'time' },
+};
+
 async function main() {
   console.log('Resetting DHL demo data...');
 
@@ -136,15 +143,12 @@ async function main() {
       },
     });
 
-    if (last.status === 'HELD_AT_CUSTOMS' || last.status === 'FAILED') {
+    // Critical statuses start with their open incident, like a live status change would.
+    // (Same mapping as incidentFor in src/domain/shipment.ts; the Docker image only ships src/generated, so it's repeated here.)
+    const incident = SEED_INCIDENTS[last.status];
+    if (incident) {
       await prisma.incident.create({
-        data: {
-          shipmentNo: s.shipmentNo,
-          type: last.status === 'HELD_AT_CUSTOMS' ? 'customs' : 'failed',
-          effect: 'time',
-          location: last.location,
-          reportedAt: at(-last.hoursAgo),
-        },
+        data: { shipmentNo: s.shipmentNo, ...incident, location: last.location, reportedAt: at(-last.hoursAgo) },
       });
     }
   }

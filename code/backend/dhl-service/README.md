@@ -5,7 +5,7 @@ The DHL service of the control tower. It holds DHL shipments, split into **Inter
 How shipments flow through DHL:
 
 1. **In:** other services (Novelty Goods, Warehouse, PRINTZ, …) send a transport request. They push it to `POST /transport-requests`, or DHL pulls it from them (`SOURCE_SERVICES`). DHL registers it as *Booked* and gives it a tracking number.
-2. **Processing:** auto-processing moves each shipment to the next status by itself, at demo speed (every 30 s by default). International shipments are sometimes held at customs. A shipment with an open incident (customs hold, failed delivery, damage, …) stops there and waits for the planner: resolving a customs hold sets it back to *In transit*, resolving a failed delivery retries it (*Out for delivery*), other incidents just let it continue. The planner can pause this and change any shipment by hand. In the demo you don't have to wait two weeks for a package.
+2. **Processing:** auto-processing moves each shipment to the next status by itself, at demo speed (every 30 s by default). While in transit, a shipment can run into a problem: held at customs (international only), strikes in the region, or status unknown. A shipment with an open incident (one of those, a failed delivery, damage, …) stops there and waits for the planner: resolving a customs hold, strike or unknown status sets it back to *In transit*, resolving a failed delivery retries it (*Out for delivery*), other incidents just let it continue. The planner can pause this and change any shipment by hand. In the demo you don't have to wait two weeks for a package.
 3. **Out:** every change is stored as a tracking event and passed to the control tower: pushed to `CONTROL_TOWER_URL` when it's set, and always available at `GET /status-feed`.
 
 The data model follows the DHL ERD in the design document: `Party`, `Shipment`, `ShipmentLine`, `TrackingEvent` and `Incident`. The statuses follow the DHL activity diagram.
@@ -51,6 +51,8 @@ Open **http://localhost:4002** for the planner screen. With Docker Compose (from
 | `PICKED_UP` | `IN_TRANSIT` | |
 | `IN_TRANSIT` | `OUT_FOR_DELIVERY` | |
 | `HELD_AT_CUSTOMS` | `IN_TRANSIT` | International only. Opens a *customs* incident; leaving it resolves the incident |
+| `STRIKE` | `IN_TRANSIT` | Shown as *Strikes in the region*. Opens a *strike* incident; works like a customs hold |
+| `UNKNOWN` | `IN_TRANSIT` | Shown as *Status unknown*. Opens an *unknown* incident; works like a customs hold |
 | `OUT_FOR_DELIVERY` | `DELIVERED` | |
 | `DELIVERED` | – | Sets `deliveredAt` |
 | `FAILED` | `OUT_FOR_DELIVERY` | Delivery failed. Opens a *failed* incident; leaving it resolves the incident |
@@ -75,7 +77,7 @@ Any status can be set from any other (so the demo can jump ahead), except `HELD_
 | `POST` | `/transport-requests` | Another service asks DHL to ship an order (see below). Returns the shipment: 201 when new, 200 when that order was already registered |
 | `POST` | `/transport-requests/pull` | Pull from `SOURCE_SERVICES` now, instead of waiting for the next round |
 | `POST` | `/transport-requests/simulate` | Demo: register a random request as if another service sent it (off with `DEMO_MODE=false`) |
-| `POST` | `/shipments/:shipmentNo/incidents` | Report a transport exception: `{ type: customs\|damage\|delay\|failed\|capacity, effect: time\|quality\|amount, location? }` |
+| `POST` | `/shipments/:shipmentNo/incidents` | Report a transport exception: `{ type: customs\|strike\|unknown\|damage\|delay\|failed\|capacity, effect: time\|quality\|amount, location? }` |
 | `POST` | `/shipments/:shipmentNo/incidents/:id/resolve` | Resolve an incident |
 | `GET` / `PUT` | `/automation` | Auto-processing settings `{ enabled, stepSeconds }`, intake and control tower status |
 | `GET` | `/status-feed?since=<ISO time>` | All status changes after `since`, plus open incidents and `serverTime` (pass it as `since` next time) |
@@ -132,7 +134,9 @@ With `CONTROL_TOWER_URL` set, every registration and status change is POSTed the
 | `INTAKE_INTERVAL_SECONDS` | 15 | How often it pulls |
 | `AUTO_PROCESS` | true | Auto-processing on at start |
 | `AUTO_STEP_SECONDS` | 30 | Time in each status before it moves on |
-| `AUTO_CUSTOMS_CHANCE` | 0.3 | Chance an international shipment is held at customs |
+| `AUTO_CUSTOMS_CHANCE` | 0.2 | Chance an international shipment is held at customs (once) |
+| `AUTO_STRIKE_CHANCE` | 0.1 | Chance a shipment in transit runs into strikes in the region (once) |
+| `AUTO_UNKNOWN_CHANCE` | 0.1 | Chance DHL loses track of a shipment in transit: status unknown (once) |
 | `DEMO_MODE` | true | Enables the Simulate button |
 
 ## Tests

@@ -6,6 +6,8 @@ export const STATUSES = [
   'PICKED_UP',
   'IN_TRANSIT',
   'HELD_AT_CUSTOMS',
+  'STRIKE', // strikes in the region: transport is stopped
+  'UNKNOWN', // status unknown: DHL lost track of the package
   'OUT_FOR_DELIVERY',
   'DELIVERED',
   'FAILED',
@@ -25,6 +27,8 @@ const NEXT_STATUS: Partial<Record<Status, Status>> = {
   PICKED_UP: 'IN_TRANSIT',
   IN_TRANSIT: 'OUT_FOR_DELIVERY',
   HELD_AT_CUSTOMS: 'IN_TRANSIT',
+  STRIKE: 'IN_TRANSIT',
+  UNKNOWN: 'IN_TRANSIT',
   OUT_FOR_DELIVERY: 'DELIVERED',
   FAILED: 'OUT_FOR_DELIVERY',
 };
@@ -46,12 +50,17 @@ export function checkStatusChange(scope: string, from: string, to: Status): stri
 export function incidentFor(to: Status): { type: string; effect: string } | null {
   if (to === 'HELD_AT_CUSTOMS') return { type: 'customs', effect: 'time' };
   if (to === 'FAILED') return { type: 'failed', effect: 'time' };
+  if (to === 'STRIKE') return { type: 'strike', effect: 'time' };
+  if (to === 'UNKNOWN') return { type: 'unknown', effect: 'time' };
   return null;
 }
 
+/** Critical statuses: they open an incident, and the shipment waits for the planner to resolve it. */
+export const BLOCKING_STATUSES: readonly string[] = ['HELD_AT_CUSTOMS', 'STRIKE', 'UNKNOWN', 'FAILED'];
+
 /** Leaving these statuses resolves the open incident they opened. */
 export function resolvesIncidents(from: string, to: Status): boolean {
-  return (from === 'HELD_AT_CUSTOMS' || from === 'FAILED') && to !== from;
+  return BLOCKING_STATUSES.includes(from) && to !== from;
 }
 
 export const statusChangeSchema = z.object({
@@ -135,6 +144,10 @@ export function locationFor(status: Status, scope: string, senderAddress: string
       return scope === 'local' ? 'Sorting centre Goes' : 'DHL hub Leipzig';
     case 'HELD_AT_CUSTOMS':
       return 'Schiphol customs';
+    case 'STRIKE':
+      return scope === 'local' ? 'Sorting centre Goes' : 'DHL hub Leipzig';
+    case 'UNKNOWN':
+      return 'Location unknown';
     default:
       return cityOf(receiverAddress);
   }
@@ -192,13 +205,29 @@ const transportRequestObject = z.object({
 export const transportRequestSchema = z.preprocess(normaliseTransportRequest, transportRequestObject);
 export type TransportRequest = z.infer<typeof transportRequestSchema>;
 
+export type ProblemChances = { customs: number; strike: number; unknown: number };
+
 /**
  * Auto-processing: the status a shipment moves to on its own.
- * International shipments can be held at customs once (chance 0..1). Shipments with an open incident
- * (customs hold, failed delivery, damage, ...) are not moved: they wait for the planner to resolve it.
+ * While In transit a shipment can run into a problem, each at most once per shipment:
+ * held at customs (international only), strikes in the region, or status unknown.
+ * `random` (0..1) picks one: customs below `customs`, strike in the next `strike` band, unknown in the next.
+ * Shipments with an open incident are not moved at all: they wait for the planner to resolve it.
  */
-export function autoNextStatus(scope: string, current: string, wasAtCustoms: boolean, random: number, customsChance: number): Status | null {
-  if (scope === 'international' && current === 'IN_TRANSIT' && !wasAtCustoms && random < customsChance) return 'HELD_AT_CUSTOMS';
+export function autoNextStatus(scope: string, current: string, past: string[], random: number, chances: ProblemChances): Status | null {
+  if (current === 'IN_TRANSIT') {
+    const bands: [Status, number][] = [
+      ['HELD_AT_CUSTOMS', scope === 'international' ? chances.customs : 0],
+      ['STRIKE', chances.strike],
+      ['UNKNOWN', chances.unknown],
+    ];
+    let edge = 0;
+    for (const [status, chance] of bands) {
+      if (past.includes(status)) continue;
+      edge += chance;
+      if (random < edge) return status;
+    }
+  }
   return nextStatus(current);
 }
 
@@ -221,7 +250,7 @@ export function sourceForOrder(entries: string[], orderNo: string): string | nul
   return match?.url ?? null;
 }
 
-export const INCIDENT_TYPES = ['customs', 'damage', 'delay', 'failed', 'capacity'] as const;
+export const INCIDENT_TYPES = ['customs', 'strike', 'unknown', 'damage', 'delay', 'failed', 'capacity'] as const;
 export const INCIDENT_EFFECTS = ['time', 'quality', 'amount'] as const;
 
 // Use case "Report transport exception": the planner registers an incident by hand
@@ -256,6 +285,8 @@ export function nextAutoAt(shipmentNo: string, lastUpdate: Date, since: Date, st
  */
 export function statusAfterResolve(status: string, incidentType: string): Status | null {
   if (status === 'HELD_AT_CUSTOMS' && incidentType === 'customs') return 'IN_TRANSIT';
+  if (status === 'STRIKE' && incidentType === 'strike') return 'IN_TRANSIT';
+  if (status === 'UNKNOWN' && incidentType === 'unknown') return 'IN_TRANSIT';
   if (status === 'FAILED' && incidentType === 'failed') return 'OUT_FOR_DELIVERY';
   return null;
 }

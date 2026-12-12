@@ -1,8 +1,8 @@
 // DHL planner screen. Plain JS, no build step: served by dhl-service at "/".
 // URLs are relative (no leading slash) so the page also works behind the gateway under a prefix like /dhl/.
 
-const STATUSES = ['BOOKED', 'PICKED_UP', 'IN_TRANSIT', 'HELD_AT_CUSTOMS', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED', 'RETURNED'];
-const NEXT = { BOOKED: 'PICKED_UP', PICKED_UP: 'IN_TRANSIT', IN_TRANSIT: 'OUT_FOR_DELIVERY', HELD_AT_CUSTOMS: 'IN_TRANSIT', OUT_FOR_DELIVERY: 'DELIVERED', FAILED: 'OUT_FOR_DELIVERY' };
+const STATUSES = ['BOOKED', 'PICKED_UP', 'IN_TRANSIT', 'HELD_AT_CUSTOMS', 'STRIKE', 'UNKNOWN', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED', 'RETURNED'];
+const NEXT = { BOOKED: 'PICKED_UP', PICKED_UP: 'IN_TRANSIT', IN_TRANSIT: 'OUT_FOR_DELIVERY', HELD_AT_CUSTOMS: 'IN_TRANSIT', STRIKE: 'IN_TRANSIT', UNKNOWN: 'IN_TRANSIT', OUT_FOR_DELIVERY: 'DELIVERED', FAILED: 'OUT_FOR_DELIVERY' };
 const REFRESH_MS = 5_000;
 
 // Selected folder: scope → origin → destination (null = everything above it)
@@ -10,7 +10,9 @@ const state = { scope: null, origin: null, destination: null, status: '', attent
 const SCOPE_LABEL = { international: 'International', local: 'Local (Netherlands)' };
 
 const $ = (sel) => document.querySelector(sel);
-const label = (s) => s.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+// Names that read better than the code name; everything else: BOOKED → Booked, IN_TRANSIT → In transit
+const LABELS = { STRIKE: 'Strikes in the region', UNKNOWN: 'Status unknown', strike: 'Strikes in the region', unknown: 'Status unknown' };
+const label = (s) => LABELS[s] ?? s.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (d) => (d ? new Date(d).toLocaleString('nl-NL', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–');
 const statusesFor = (scope) => (scope === 'local' ? STATUSES.filter((s) => s !== 'HELD_AT_CUSTOMS') : STATUSES);
@@ -514,7 +516,7 @@ function renderDetail(s) {
         <div class="sub">Reported ${fmt(i.reportedAt)}${i.resolvedAt ? `, resolved ${fmt(i.resolvedAt)}` : ''}</div></div>`).join('') : '<p class="sub">None</p>'}
     <form id="incident-form" class="incident-form">
       <div class="row-3">
-        <label>Exception <select name="type">${['damage', 'delay', 'capacity', 'failed', ...(s.scope === 'international' ? ['customs'] : [])].map((t) => `<option value="${t}">${label(t)}</option>`).join('')}</select></label>
+        <label>Exception <select name="type">${['damage', 'delay', 'capacity', 'failed', 'strike', 'unknown', ...(s.scope === 'international' ? ['customs'] : [])].map((t) => `<option value="${t}">${label(t)}</option>`).join('')}</select></label>
         <label>Effect <select name="effect">${['time', 'quality', 'amount'].map((e) => `<option value="${e}">${label(e)}</option>`).join('')}</select></label>
         <label>Location <input name="location" placeholder="Optional" /></label>
       </div>

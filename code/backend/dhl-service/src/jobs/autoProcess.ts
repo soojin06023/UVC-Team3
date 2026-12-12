@@ -18,8 +18,9 @@ export async function autoProcessOnce(now = new Date()) {
     if (s.incidents.length) continue; // waits for the planner to resolve the incident
     const lastUpdate = s.events[0]?.occurredAt ?? s.createdAt;
     if (nextAutoAt(s.shipmentNo, lastUpdate, automation.since, automation.stepSeconds) > now) continue;
-    const wasAtCustoms = s.events.some((e) => e.status === 'HELD_AT_CUSTOMS');
-    const next = autoNextStatus(s.scope, s.status, wasAtCustoms, Math.random(), automation.customsChance);
+    const next = autoNextStatus(s.scope, s.status, s.events.map((e) => e.status), Math.random(), {
+      customs: automation.customsChance, strike: automation.strikeChance, unknown: automation.unknownChance,
+    });
     if (!next) continue;
     await changeStatus(s.shipmentNo, next, 'auto', undefined, 'Processed automatically');
     moved++;
