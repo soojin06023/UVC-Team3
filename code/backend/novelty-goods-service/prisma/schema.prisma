@@ -1,0 +1,82 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum SupplierOrderStatus {
+  RECEIVED
+  PROCESSING
+  READY_FOR_PICKUP
+  HANDED_OVER_TO_DHL
+}
+
+enum ExceptionType {
+  QUANTITY_SHORTAGE
+  WRONG_SKU
+  QUALITY_ISSUE
+  PROCESSING_DELAY
+}
+
+enum PickupStatus {
+  REQUESTED
+  CONFIRMED
+  COLLECTED
+}
+
+model SupplierOrder {
+  id                    String              @id
+  status                SupplierOrderStatus @default(RECEIVED)
+  receivedAt            DateTime            @default(now())
+  expectedReadyAt       DateTime?
+  updatedAt             DateTime            @updatedAt
+  processingStartedAt   DateTime?
+  processingCompletedAt DateTime?
+  lines                 SupplierOrderLine[]
+  exceptions            SupplierException[]
+  shipment              SupplierShipment?
+
+  @@index([status, updatedAt])
+}
+
+model SupplierOrderLine {
+  id                Int           @id @default(autoincrement())
+  supplierOrderId   String
+  sku               String
+  orderedQuantity   Int
+  preparedQuantity  Int           @default(0)
+  order             SupplierOrder @relation(fields: [supplierOrderId], references: [id], onDelete: Cascade)
+  exceptions        SupplierException[]
+
+  @@unique([supplierOrderId, sku])
+  @@unique([supplierOrderId, id])
+}
+
+model SupplierException {
+  id               Int            @id @default(autoincrement())
+  supplierOrderId  String
+  orderLineId      Int?
+  type             ExceptionType
+  description      String
+  createdAt        DateTime       @default(now())
+  resolvedAt       DateTime?
+  order            SupplierOrder  @relation(fields: [supplierOrderId], references: [id], onDelete: Cascade)
+  orderLine        SupplierOrderLine? @relation(fields: [supplierOrderId, orderLineId], references: [supplierOrderId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([supplierOrderId, resolvedAt])
+}
+
+model SupplierShipment {
+  id               String        @id
+  supplierOrderId  String        @unique
+  deliveryReference String       @unique
+  trackingNumber   String?
+  pickupStatus     PickupStatus  @default(REQUESTED)
+  collectedAt      DateTime?
+  order            SupplierOrder @relation(fields: [supplierOrderId], references: [id], onDelete: Cascade)
+}

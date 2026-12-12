@@ -1,0 +1,11 @@
+node_modules/
+dist/
+src/generated/
+.env
+data/*
+!data/.gitkeep
+*.sqlite
+*.sqlite-*
+*.db
+coverage/
+*.log
