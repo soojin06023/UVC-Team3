@@ -1,0 +1,270 @@
+/* Gifts4U webshop, styled after the team's wireflow: soft pink page, white cards,
+   deep raspberry buttons and italic serif headings. Green, yellow and red are only used for status. */
+:root {
+	--brand: #9e2a5a;
+	--brand-dark: #7d1f46;
+	--brand-soft: #fdeef4;
+	--logo: #e0457b;
+	--accent: #f2a541;
+	--bg: #fcd6e3;
+	--bg-soft: #fdeaf1;
+	--card: #ffffff;
+	--ink: #2e2229;
+	--muted: #7a6670;
+	--line: #f3dce6;
+	--serif: Georgia, 'Times New Roman', serif;
+	--ok: #2e8b57;
+	--ok-soft: #e6f4ec;
+	--warn: #a86a00;
+	--warn-soft: #fff4dd;
+	--danger: #c0392b;
+	--danger-soft: #fdecea;
+	--radius: 4px;
+	--shadow: 0 1px 2px rgb(42 34 51 / 6%), 0 6px 20px rgb(42 34 51 / 6%);
+	color-scheme: light;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--ink);
+	font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+	line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+	line-height: 1.2;
+	margin: 0 0 0.5rem;
+	font-family: var(--serif);
+	font-weight: 400;
+}
+h1 {
+	font-size: clamp(1.7rem, 3.2vw, 2.4rem);
+	font-style: italic;
+	font-weight: 700;
+	color: var(--ink);
+}
+h2 {
+	font-size: 1.35rem;
+}
+.lead {
+	color: #5c3346;
+	margin-top: 0;
+}
+
+a {
+	color: var(--brand);
+}
+
+.price {
+	font-family: var(--serif);
+	font-style: italic;
+	color: var(--brand);
+}
+.was {
+	text-decoration: line-through;
+	color: var(--muted);
+}
+.back {
+	display: inline-block;
+	margin-top: 1rem;
+	font-family: var(--serif);
+	font-size: 0.95rem;
+}
+
+.container {
+	max-width: 1120px;
+	margin: 0 auto;
+	padding: 0 1.25rem;
+}
+
+.card {
+	background: var(--card);
+	border-radius: 4px;
+	box-shadow: var(--shadow);
+	padding: 1.25rem;
+}
+
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
+	border: 2px solid var(--brand);
+	background: var(--brand);
+	color: white;
+	font: inherit;
+	font-weight: 600;
+	padding: 0.65rem 1.2rem;
+	border-radius: 6px;
+	font-family: var(--serif);
+	font-style: italic;
+	cursor: pointer;
+	text-decoration: none;
+	transition: background 0.15s;
+}
+.btn:hover {
+	background: var(--brand-dark);
+	border-color: var(--brand-dark);
+}
+.btn:disabled {
+	background: #d9c5cf;
+	border-color: #d9c5cf;
+	cursor: not-allowed;
+}
+.btn.secondary {
+	background: white;
+	color: var(--brand);
+}
+.btn.secondary:hover {
+	background: var(--brand-soft);
+}
+.btn.block {
+	width: 100%;
+}
+.link-btn {
+	border: none;
+	background: none;
+	color: var(--brand);
+	font: inherit;
+	cursor: pointer;
+	padding: 0;
+	text-decoration: underline;
+}
+
+label {
+	display: block;
+	font-weight: 600;
+	font-size: 0.92rem;
+	margin-bottom: 0.25rem;
+}
+.field {
+	margin-bottom: 1rem;
+}
+.field small,
+.help {
+	display: block;
+	color: var(--muted);
+	font-size: 0.85rem;
+	font-weight: 400;
+}
+input,
+select,
+textarea {
+	width: 100%;
+	font: inherit;
+	padding: 0.6rem 0.75rem;
+	border: 1.5px solid var(--line);
+	border-radius: 6px;
+	background: white;
+	color: var(--ink);
+}
+input:focus,
+select:focus,
+textarea:focus,
+.btn:focus-visible,
+a:focus-visible {
+	outline: 3px solid #e0457b;
+	outline-offset: 1px;
+}
+
+.alert {
+	padding: 0.8rem 1rem;
+	border-radius: 10px;
+	margin: 0 0 1rem;
+	border: 1px solid transparent;
+}
+.alert.error {
+	background: var(--danger-soft);
+	color: #8e2a20;
+	border-color: #f3c4bf;
+}
+.alert.ok {
+	background: var(--ok-soft);
+	color: #1f6040;
+	border-color: #bfe3cd;
+}
+.alert.info {
+	background: var(--brand-soft);
+	color: var(--brand-dark);
+}
+
+.badge {
+	display: inline-block;
+	font-size: 0.78rem;
+	font-weight: 600;
+	padding: 0.15rem 0.6rem;
+	border-radius: 999px;
+	background: var(--brand-soft);
+	color: var(--brand-dark);
+}
+.badge.ok {
+	background: var(--ok-soft);
+	color: var(--ok);
+}
+.badge.warn {
+	background: var(--warn-soft);
+	color: var(--warn);
+}
+.badge.danger {
+	background: var(--danger-soft);
+	color: var(--danger);
+}
+
+.muted {
+	color: var(--muted);
+}
+.price {
+	font-weight: 700;
+}
+.crumbs {
+	font-size: 0.85rem;
+	color: #6b4456;
+	margin: 0 0 0.4rem;
+	font-family: var(--serif);
+}
+.crumbs a {
+	color: inherit;
+	text-decoration: none;
+}
+.crumbs a:hover {
+	text-decoration: underline;
+}
+/* Product grid of the wireflow: three white cards per row */
+.grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+	gap: 1rem;
+}
+.sku {
+	font-family: ui-monospace, monospace;
+	font-size: 0.8rem;
+	color: var(--muted);
+}
+
+table {
+	width: 100%;
+	border-collapse: collapse;
+}
+th,
+td {
+	text-align: left;
+	padding: 0.6rem 0.4rem;
+	border-bottom: 1px solid var(--line);
+	vertical-align: top;
+}
+th {
+	font-size: 0.85rem;
+	color: var(--muted);
+	font-weight: 600;
+}
+.num {
+	text-align: right;
+	white-space: nowrap;
+}
