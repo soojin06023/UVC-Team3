@@ -26,4 +26,5 @@ npm run build          # production build
   Shipped and delivered orders without an issue are Low.
 - Pictures are read from `static/pictures/`, using the file name stored in the database.
 - The status list in `src/lib/data.ts` must match the statuses in the backend seed.
-- The pages are read-only and there is no login.
+- Clicking a status box on an order saves it with `PATCH /printz/orders/:id/status`.
+  That route must be enabled in the backend. There is no login.

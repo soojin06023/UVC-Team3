@@ -7,9 +7,10 @@
 
   interface Props {
     order: Order;
+    errorMessage?: string;
   }
 
-  let { order }: Props = $props();
+  let { order, errorMessage }: Props = $props();
 
   let openIssues = $derived(order.issues.filter((issue) => issue.isActive));
 </script>
@@ -35,11 +36,16 @@
       </ul>
 
       <h2 class="mt-6 text-2xl">Status</h2>
-      <ul class="mt-2 space-y-2">
-        {#each statusSteps as step}
-          <StatusBox label={step} active={step === order.status.name} />
-        {/each}
-      </ul>
+      {#if errorMessage}
+        <p role="alert" class="mt-2 rounded-lg bg-red-50 p-3 text-red-700">{errorMessage}</p>
+      {/if}
+      <form method="POST">
+        <ul class="mt-2 space-y-2">
+          {#each statusSteps as step}
+            <StatusBox label={step} active={step === order.status.name} />
+          {/each}
+        </ul>
+      </form>
     </div>
 
     <div>
