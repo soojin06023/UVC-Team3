@@ -1,0 +1,211 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Product {
+  id           Int             @id @default(autoincrement())
+  sku          String          @unique
+  name         String
+  description  String?
+  unit         String          @default("piece")
+  reorderLevel Int             @default(0) @map("reorder_level")
+  active       Boolean         @default(true)
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+  inventory    Inventory[]
+  movements    StockMovement[]
+
+  receiptLines GoodsReceiptLine[]
+
+  orderLines OrderLine[]
+  printingTransferLines PrintingTransferLine[]
+
+  @@map("products")
+}
+
+model WarehouseLocation {
+  id        Int             @id @default(autoincrement())
+  code      String          @unique
+  name      String
+  active    Boolean         @default(true)
+  inventory Inventory[]
+  movements StockMovement[]
+
+  receiptLines GoodsReceiptLine[]
+  picks PickingRecord[]
+  printingTransferLines PrintingTransferLine[]
+
+  @@map("warehouse_locations")
+}
+
+model Inventory {
+  id         Int               @id @default(autoincrement())
+  productId  Int               @map("product_id")
+  locationId Int               @map("location_id")
+  quantity   Int               @default(0)
+  reserved   Int               @default(0)
+  product    Product           @relation(fields: [productId], references: [id])
+  location   WarehouseLocation @relation(fields: [locationId], references: [id])
+
+  reservations OrderReservation[]
+
+  @@unique([productId, locationId])
+  @@map("inventory")
+}
+
+model StockMovement {
+  id             Int               @id @default(autoincrement())
+  productId      Int               @map("product_id")
+  locationId     Int               @map("location_id")
+  quantityChange Int               @map("quantity_change")
+  type           String
+  note           String?
+  createdAt      DateTime          @default(now()) @map("created_at")
+  product        Product           @relation(fields: [productId], references: [id])
+  location       WarehouseLocation @relation(fields: [locationId], references: [id])
+
+  @@map("stock_movements")
+}
+
+model Supplier {
+  id       Int            @id @default(autoincrement())
+  name     String
+  email    String?
+  phone    String?
+  receipts GoodsReceipt[]
+
+  @@map("suppliers")
+}
+
+model GoodsReceipt {
+  id         Int                @id @default(autoincrement())
+  reference  String             @unique
+  supplierId Int?               @map("supplier_id")
+  status     String             @default("EXPECTED")
+  notes      String?
+  createdAt  DateTime           @default(now()) @map("created_at")
+  receivedAt DateTime?          @map("received_at")
+  supplier   Supplier?          @relation(fields: [supplierId], references: [id])
+  lines      GoodsReceiptLine[]
+
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptLine {
+  id          Int               @id @default(autoincrement())
+  receiptId   Int               @map("receipt_id")
+  productId   Int               @map("product_id")
+  locationId  Int?              @map("location_id")
+  expectedQty Int               @map("expected_qty")
+  receivedQty Int               @default(0) @map("received_qty")
+  damagedQty  Int               @default(0) @map("damaged_qty")
+  missingQty  Int               @default(0) @map("missing_qty")
+  receipt     GoodsReceipt      @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  product     Product           @relation(fields: [productId], references: [id])
+  location    WarehouseLocation? @relation(fields: [locationId], references: [id])
+
+  @@map("goods_receipt_lines")
+}
+
+model WarehouseException {
+  id          Int       @id @default(autoincrement())
+  type        String
+  description String
+  status      String    @default("OPEN")
+  reference   String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  resolvedAt  DateTime? @map("resolved_at")
+
+  @@map("exceptions")
+}
+
+model WarehouseOrder {
+  id          Int        @id @default(autoincrement())
+  externalId  String?    @unique @map("external_id")
+  customerRef String?    @map("customer_ref")
+  status      String     @default("RECEIVED")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  dispatchedAt DateTime? @map("dispatched_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+  lines       OrderLine[]
+
+  pickingRecords PickingRecord[]
+
+  @@map("orders")
+}
+
+model OrderLine {
+  id        Int           @id @default(autoincrement())
+  orderId   Int           @map("order_id")
+  productId Int           @map("product_id")
+  quantity  Int
+  pickedQty Int           @default(0) @map("picked_qty")
+  packedQty Int           @default(0) @map("packed_qty")
+  order     WarehouseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product       @relation(fields: [productId], references: [id])
+
+  reservations OrderReservation[]
+  pickingRecords PickingRecord[]
+
+  @@map("order_lines")
+}
+
+model OrderReservation {
+  id          Int        @id @default(autoincrement())
+  orderLineId Int        @map("order_line_id")
+  inventoryId Int        @map("inventory_id")
+  quantity    Int
+  orderLine   OrderLine  @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
+  inventory   Inventory  @relation(fields: [inventoryId], references: [id])
+
+  @@unique([orderLineId, inventoryId])
+  @@map("order_reservations")
+}
+
+model PickingRecord {
+  id          Int               @id @default(autoincrement())
+  orderId     Int               @map("order_id")
+  orderLineId Int               @map("order_line_id")
+  locationId  Int               @map("location_id")
+  quantity    Int
+  pickedAt    DateTime          @default(now()) @map("picked_at")
+  order       WarehouseOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderLine   OrderLine         @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
+  location    WarehouseLocation @relation(fields: [locationId], references: [id])
+
+  @@map("picking_records")
+}
+
+model PrintingTransfer {
+  id         Int                    @id @default(autoincrement())
+  reference  String                 @unique
+  status     String                 @default("PREPARING")
+  createdAt  DateTime               @default(now()) @map("created_at")
+  sentAt     DateTime?              @map("sent_at")
+  returnedAt DateTime?              @map("returned_at")
+  lines      PrintingTransferLine[]
+
+  @@map("printing_transfers")
+}
+
+model PrintingTransferLine {
+  id          Int              @id @default(autoincrement())
+  transferId  Int              @map("transfer_id")
+  productId   Int              @map("product_id")
+  locationId  Int              @map("location_id")
+  sentQty     Int              @map("sent_qty")
+  returnedQty Int              @default(0) @map("returned_qty")
+  damagedQty  Int              @default(0) @map("damaged_qty")
+  transfer    PrintingTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product     Product          @relation(fields: [productId], references: [id])
+  location    WarehouseLocation @relation(fields: [locationId], references: [id])
+
+  @@map("printing_transfer_lines")
+}
