@@ -34,7 +34,8 @@ export const actions: Actions = {
       body: JSON.stringify({ status }),
     });
 
-    if (!response.ok) {
+        if (!response.ok) {
+      console.log('PATCH failed:', response.status, await response.text());
       return fail(503, { error: 'Could not save the status. Please try again later.' });
     }
   },
