@@ -16,6 +16,23 @@ services:
     ports:
       - "4001:4001"
 
+  dhl-service:
+    build: ./dhl-service
+    environment:
+      DATABASE_URL: file:/data/database.sqlite
+      PORT: 4002
+      # Resets the demo shipments on every start, so each demo starts from the same point
+      SEED_DATABASE: "true"
+      AUTO_PROCESS: "true"
+      AUTO_STEP_SECONDS: 30
+      # Fill in once these exist, e.g. http://control-tower:4000/events and http://warehouse-service:4004
+      CONTROL_TOWER_URL: ""
+      SOURCE_SERVICES: ""
+    volumes:
+      - dhl-data:/data
+    ports:
+      - "4002:4002"
+
   api-gateway-service:
     build: ./api-gateway-service
     environment:
@@ -29,3 +46,4 @@ services:
 
 volumes:
   auth-data:
+  dhl-data:
