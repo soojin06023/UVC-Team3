@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gifts4U Control Tower</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --ink: #1d2433; --muted: #6b7385; --line: #e3e6ec;
+    --done: #1f8a5b; --done-bg: #e5f4ec; --active: #2563c9; --active-bg: #e7effc;
+    --problem: #c2361f; --problem-bg: #fbe9e6; --wait: #9aa1b0; --wait-bg: #f1f2f5; --unknown: #2f6fdb;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: baseline; gap: 16px; padding: 18px 28px; background: var(--card); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 20px; }
+  header .sub { color: var(--muted); }
+  header .updated { margin-left: auto; color: var(--muted); font-size: 12px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; padding: 20px 28px 40px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 22px 0 10px; }
+  h2:first-child { margin-top: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  .services { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+  .svc { padding: 10px 12px; text-decoration: none; color: inherit; display: block; }
+  .svc .name { font-weight: 600; display: flex; align-items: center; gap: 7px; }
+  .svc .meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--problem); flex: none; }
+  .dot.up { background: var(--done); }
+  a.svc:hover { border-color: var(--active); }
+  .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+  .kpi { padding: 12px 14px; }
+  .kpi .v { font-size: 26px; font-weight: 700; }
+  .kpi .l { color: var(--muted); font-size: 12px; }
+  .journey { display: grid; grid-template-columns: 110px repeat(4, minmax(0, 1fr)); gap: 8px; align-items: stretch; padding: 10px 12px; border-top: 1px solid var(--line); }
+  .journey:first-child { border-top: 0; }
+  .journey .id { font-weight: 700; align-self: center; }
+  .journey .id small { display: block; font-weight: 400; color: var(--muted); }
+  .stage { border-radius: 8px; padding: 7px 9px; position: relative; min-width: 0; }
+  .stage .svcname { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; opacity: .8; }
+  .stage .status { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stage .note { font-size: 12px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stage.done { background: var(--done-bg); color: var(--done); }
+  .stage.active { background: var(--active-bg); color: var(--active); }
+  .stage.problem { background: var(--problem-bg); color: var(--problem); }
+  .stage.waiting { background: var(--wait-bg); color: var(--wait); }
+  .stage + .stage::before { content: "›"; position: absolute; left: -8px; top: 50%; transform: translate(-50%, -50%); color: var(--muted); font-size: 16px; }
+  button { font: inherit; font-size: 12px; border: 1px solid currentColor; background: #fff; color: inherit; border-radius: 6px; padding: 2px 8px; margin-top: 5px; cursor: pointer; }
+  button:hover { background: currentColor; }
+  button:hover span { color: #fff; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .empty { padding: 14px; color: var(--muted); }
+  .side .card { padding: 4px 0; }
+  .row { padding: 8px 14px; border-top: 1px solid var(--line); font-size: 13px; }
+  .row:first-child { border-top: 0; }
+  .row .tag { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-right: 6px; }
+  .row.problem .tag { color: var(--problem); }
+  .row.done .tag { color: var(--done); }
+  .row time { color: var(--muted); font-size: 11px; float: right; }
+  .events { max-height: 420px; overflow: auto; }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 9px 16px; border-radius: 8px; display: none; max-width: 80vw; }
+  .legend { display: flex; gap: 12px; color: var(--muted); font-size: 12px; margin: -4px 0 8px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+  .map { padding: 0; overflow: hidden; }
+  .map-head { display: flex; align-items: center; gap: 18px; padding: 14px 18px 0; }
+  .map-head .title { font-weight: 600; }
+  .map-head .hint { color: var(--muted); font-size: 12px; }
+  .legend2 { margin-left: auto; display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
+  .legend2 span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend2 i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .legend2 i.line { width: 18px; height: 3px; border-radius: 2px; }
+  .map svg { width: 100%; height: auto; display: block; }
+  .map .tile { fill: #fff; stroke-width: 2.5; transition: stroke .4s; }
+  .map .good .tile { stroke: var(--done); }
+  .map .bad .tile { stroke: var(--problem); }
+  .map .unknown .tile { stroke: var(--unknown); }
+  .map .glyph { fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: stroke .4s; }
+  .map .good .glyph { stroke: var(--done); }
+  .map .bad .glyph { stroke: var(--problem); }
+  .map .unknown .glyph { stroke: var(--unknown); }
+  .map .halo { fill: none; stroke-width: 2; opacity: 0; }
+  .map .bad .halo { stroke: var(--problem); animation: halo 2.2s ease-out infinite; }
+  .map .unknown .halo { stroke: var(--unknown); animation: halo 2.2s ease-out infinite; }
+  @keyframes halo { 0% { opacity: .55; transform: scale(1); } 100% { opacity: 0; transform: scale(1.35); } }
+  .map .halo { transform-box: fill-box; transform-origin: center; }
+  .map .nlabel { font-size: 13.5px; font-weight: 650; text-anchor: middle; fill: var(--ink); }
+  .map .nrole { font-size: 11px; text-anchor: middle; fill: var(--muted); letter-spacing: .02em; }
+  .map .chip text { font-size: 11px; font-weight: 600; }
+  .map .good .chip rect { fill: var(--done-bg); } .map .good .chip text { fill: var(--done); }
+  .map .bad .chip rect { fill: var(--problem-bg); } .map .bad .chip text { fill: var(--problem); }
+  .map .unknown .chip rect { fill: #e8effc; } .map .unknown .chip text { fill: var(--unknown); }
+  .map .route { fill: none; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+  .map .route.ok { stroke: var(--done); }
+  .map .route.problem { stroke: var(--problem); }
+  .map .route.unknown { stroke: var(--unknown); }
+  .map .route.empty { stroke: #cfd4dc; stroke-dasharray: 2 7; }
+  .map .route.nodata { stroke: var(--unknown); stroke-dasharray: 2 7; opacity: .7; }
+  .map .flow { fill: none; stroke: #fff; stroke-width: 2.25; stroke-linecap: round; stroke-dasharray: 1 22; opacity: .9; animation: flow 1.6s linear infinite; }
+  @keyframes flow { to { stroke-dashoffset: -23; } }
+  .map .info { fill: none; stroke: #b9bfca; stroke-width: 1.5; stroke-dasharray: 2 5; }
+  .map .info-label { font-size: 10.5px; fill: var(--muted); text-anchor: middle; }
+  .map .pill rect { fill: #fff; stroke: var(--line); }
+  .map .pill text { font-size: 11.5px; fill: var(--ink); font-weight: 600; }
+  .map .pill .sub { font-weight: 500; fill: var(--muted); }
+  .map .pill .bad { fill: var(--problem); }
+  .map .pill .lost { fill: var(--unknown); }
+  @media (prefers-reduced-motion: reduce) { .map .flow, .map .halo { animation: none; } }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } .services { grid-template-columns: repeat(4, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Gifts4U Control Tower</h1>
+  <span class="sub">Every order across the webshop, warehouse, PrintZ, Novelty Goods and DHL</span>
+  <span class="updated" id="updated">Loading…</span>
+</header>
+<main>
+  <section>
+    <h2>Supply chain</h2>
+    <div class="card map">
+      <div class="map-head">
+        <span class="title">Live network</span><span class="hint">Each line is one DHL shipment on the road · hover for details</span>
+        <span class="legend2"><span><i style="background:var(--done)"></i>Operational</span><span><i style="background:var(--problem)"></i>Issue</span><span><i style="background:var(--unknown)"></i>Unknown</span></span>
+      </div>
+      <svg id="map" viewBox="0 35 1000 500" role="img" aria-label="Supply chain map"></svg>
+    </div>
+
+    <h2>Services</h2>
+    <div class="services" id="services"></div>
+    <div class="kpis" id="kpis"></div>
+
+    <h2>Customer orders · Webshop → Warehouse → PrintZ → DHL → customer</h2>
+    <div class="legend"><span><i style="background:var(--done-bg);border:1px solid var(--done)"></i>done</span><span><i style="background:var(--active-bg);border:1px solid var(--active)"></i>in progress</span><span><i style="background:var(--problem-bg);border:1px solid var(--problem)"></i>problem</span><span><i style="background:var(--wait-bg);border:1px solid var(--wait)"></i>not there yet</span></div>
+    <div class="card" id="customer"></div>
+
+    <h2>Supplier orders · Warehouse → Novelty Goods (HK) → DHL → goods-in</h2>
+    <div class="card" id="supplier"></div>
+  </section>
+
+  <aside class="side">
+    <h2>Alerts</h2>
+    <div class="card" id="alerts"></div>
+    <h2>Low stock</h2>
+    <div class="card" id="lowstock"></div>
+    <h2>Live events</h2>
+    <div class="card events" id="events"></div>
+  </aside>
+</main>
+<div id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const time = (iso) => iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+const label = (s) => String(s).replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
+
+function toast(text) {
+  const t = $('toast'); t.textContent = text; t.style.display = 'block';
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.style.display = 'none'), 3500);
+}
+
+function stage(s) {
+  const action = s.action ? `<button data-action="${esc(s.action.id)}"><span>${esc(s.action.label)}</span></button>` : '';
+  return `<div class="stage ${s.state}" title="${esc(s.note ?? '')}">
+    <div class="svcname">${esc(s.service)}${s.ref ? ' · ' + esc(s.ref) : ''}</div>
+    <div class="status">${s.status === '—' ? '—' : esc(label(s.status))}</div>
+    ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}${action}</div>`;
+}
+
+function journeys(list, emptyText, sub) {
+  if (!list.length) return `<div class="empty">${emptyText}</div>`;
+  return list.map((j) => `<div class="journey"><div class="id">${esc(j.id)}<small>${esc(sub(j))}</small></div>${j.stages.map(stage).join('')}</div>`).join('');
+}
+
+
+// ---------- supply chain map ----------
+// Stops are the services; every active DHL shipment is one line on its route.
+// Colours: green = operational, red = issue, blue = unknown (no answer / DHL lost track).
+const NODES = {
+  customer:  { x: 100, y: 230, name: 'Customers', role: 'B2C · B2B priority' },
+  webshop:   { x: 300, y: 230, name: 'Webshop', role: 'Gifts4U online store' },
+  warehouse: { x: 530, y: 230, name: 'Warehouse', role: 'Middelburg' },
+  printz:    { x: 880, y: 230, name: 'PrintZ', role: 'Printing · Middelburg' },
+  novelty:   { x: 530, y: 418, name: 'Novelty Goods', role: 'Exporter · Hong Kong' },
+};
+// Outline glyphs on a 24×24 grid (Lucide style)
+const GLYPHS = {
+  customer: '<path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/>',
+  webshop: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2l2.7 12.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L22 7H5.1"/>',
+  warehouse: '<path d="M22 8.4V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.4a2 2 0 0 1 1.3-1.9l8-3.2a2 2 0 0 1 1.4 0l8 3.2A2 2 0 0 1 22 8.4Z"/><path d="M6 18h12M6 14h12"/><rect width="12" height="12" x="6" y="10"/>',
+  printz: '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
+  novelty: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+};
+const TILE = 64;           // icon tile size
+const H = TILE / 2;
+const MAX_LINES = 12;
+const GAP = 6;
+const CORNER = 26;
+
+// Polyline with rounded corners
+function roundedPath(pts, r = CORNER) {
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [px, py] = pts[i - 1], [x, y] = pts[i], [nx, ny] = pts[i + 1];
+    const l1 = Math.hypot(x - px, y - py), l2 = Math.hypot(nx - x, ny - y);
+    const k1 = Math.min(r, l1 / 2) / l1, k2 = Math.min(r, l2 / 2) / l2;
+    d += ` L${x - (x - px) * k1},${y - (y - py) * k1} Q${x},${y} ${x + (nx - x) * k2},${y + (ny - y) * k2}`;
+  }
+  const [lx, ly] = pts[pts.length - 1];
+  return d + ` L${lx},${ly}`;
+}
+
+// Each DHL route for line i (offset d); arrows run in the direction goods travel
+const ROUTE_GEOMETRY = {
+  'novelty-warehouse': (d) => [[530 + d, 418 - H - 10], [530 + d, 230 + H + 52]],
+  'warehouse-printz':  (d) => [[530 + H + 12, 230 + d], [880 - H - 12, 230 + d]],
+  'printz-customer':   (d) => [[880 + d, 230 - H - 12], [880 + d, 70 - d], [100 - d, 70 - d], [100 - d, 230 - H - 12]],
+};
+const ROUTE_LABEL = {
+  'novelty-warehouse': [660, 362, 'Hong Kong → Middelburg'],
+  'warehouse-printz':  [705, 190, 'Blanks to print'],
+  'printz-customer':   [490, 108, 'Delivery to customer'],
+};
+
+function routeLines(route, dhlUp) {
+  const draw = route.shipments.slice(0, MAX_LINES);
+  const geometry = ROUTE_GEOMETRY[route.id];
+  if (!dhlUp || !draw.length) {
+    return `<path class="route ${dhlUp ? 'empty' : 'nodata'}" d="${roundedPath(geometry(0))}"/>`;
+  }
+  const rank = (sh) => (sh.problem ? 2 : sh.unknown ? 1 : 0);
+  draw.sort((a, b) => rank(a) - rank(b));
+  return draw.map((sh, i) => {
+    const offset = route.id === 'printz-customer' ? i * GAP : (i - (draw.length - 1) / 2) * GAP;
+    const d = roundedPath(geometry(offset));
+    const cls = sh.problem ? 'problem' : sh.unknown ? 'unknown' : 'ok';
+    const flow = sh.problem || sh.unknown ? '' : `<path class="flow" d="${d}"/>`;
+    return `<g><title>${esc(sh.shipmentNo)} · ${esc(sh.orderNo)} · ${esc(label(sh.status))}</title><path class="route ${cls}" d="${d}"/>${flow}</g>`;
+  }).join('');
+}
+
+function routeLabel(route, dhlUp) {
+  const [x, y, caption] = ROUTE_LABEL[route.id];
+  const n = route.shipments.length;
+  const bad = route.shipments.filter((s) => s.problem).length;
+  const lost = route.shipments.filter((s) => s.unknown).length;
+  const main = !dhlUp ? 'DHL · no data' : `DHL · ${n} on the road`;
+  const extra = !dhlUp ? '' : `${bad ? `<tspan class="bad"> · ${bad} issue${bad === 1 ? '' : 's'}</tspan>` : ''}${lost ? `<tspan class="lost"> · ${lost} unknown</tspan>` : ''}`;
+  const w = (main.length + (bad ? 10 : 0) + (lost ? 11 : 0)) * 6.4 + 22;
+  return `<g class="pill" transform="translate(${x},${y})">
+    <rect x="${-w / 2}" y="-21" width="${w}" height="34"/>
+    <text y="-6" text-anchor="middle">${main}${extra}</text>
+    <text class="sub" y="8" text-anchor="middle" font-size="10.5">${caption}</text></g>`;
+}
+
+function statusChip(node) {
+  const text = node.state === 'good' ? 'Operational' : node.state === 'unknown' ? 'No response' : `${node.problems.length} issue${node.problems.length === 1 ? '' : 's'}`;
+  const w = text.length * 6.3 + 18;
+  return `<g class="chip"><rect x="${-w / 2}" y="0" width="${w}" height="19"/><text y="13" text-anchor="middle">${text}</text></g>`;
+}
+
+function renderMap(network) {
+  if (!network) return;
+  const nodes = Object.fromEntries(network.nodes.map((n) => [n.key, n]));
+  const info = `
+    <line class="info" x1="${100 + H + 12}" y1="230" x2="${300 - H - 14}" y2="230" marker-end="url(#arrow)"/>
+    <text class="info-label" x="200" y="220">orders</text>
+    <line class="info" x1="${300 + H + 12}" y1="230" x2="${530 - H - 14}" y2="230" marker-end="url(#arrow)"/>
+    <text class="info-label" x="415" y="220">order data</text>`;
+  const nodeSvg = Object.entries(NODES).map(([key, n]) => {
+    const node = nodes[key] ?? { state: 'unknown', problems: ['No data'] };
+    const tip = `${n.name}\n${node.state === 'good' ? 'Operational' : node.problems.join('\n')}`;
+    return `<g class="${node.state}" transform="translate(${n.x},${n.y})"><title>${esc(tip)}</title>
+      <rect class="halo" x="${-H}" y="${-H}" width="${TILE}" height="${TILE}"/>
+      <rect class="tile" x="${-H}" y="${-H}" width="${TILE}" height="${TILE}"/>
+      <g class="glyph" transform="translate(-15,-15) scale(1.25)">${GLYPHS[key]}</g>
+      <text class="nlabel" y="${H + 22}">${esc(n.name)}</text>
+      <text class="nrole" y="${H + 37}">${esc(n.role)}</text>
+      <g transform="translate(0,${H + 45})">${statusChip(node)}</g></g>`;
+  }).join('');
+  $('map').innerHTML = `<defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#b9bfca"/></marker>
+      <filter id="lift" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#1d2433" flood-opacity=".18"/></filter>
+      <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#e6e9ef"/></pattern>
+    </defs>
+    <rect y="0" width="1000" height="560" fill="url(#dots)"/>
+    ${network.routes.map((r) => routeLines(r, network.dhlUp)).join('')}${info}${nodeSvg}${network.routes.map((r) => routeLabel(r, network.dhlUp)).join('')}`;
+}
+
+function render(d) {
+  renderMap(d.network);
+  $('updated').textContent = 'Updated ' + time(d.at) + ' · refreshes every 4 s';
+  $('services').innerHTML = d.health.map((h) => {
+    const tag = h.screen ? 'a' : 'div';
+    return `<${tag} class="card svc" ${h.screen ? `href="${esc(h.screen)}" target="_blank"` : ''}>
+      <div class="name"><span class="dot ${h.up ? 'up' : ''}"></span>${esc(h.name)}</div>
+      <div class="meta">${h.up ? 'up · ' + h.ms + ' ms' : 'down'} · ${esc(new URL(h.url).port)}</div></${tag}>`;
+  }).join('');
+  const c = d.counts;
+  $('kpis').innerHTML = [
+    [c.openCustomerOrders, 'open customer orders'], [c.inPrinting, 'orders at PrintZ'],
+    [c.shipmentsMoving, 'DHL shipments moving'], [c.supplierOrdersOpen, 'supplier orders open'], [c.alerts, 'alerts'],
+  ].map(([v, l]) => `<div class="card kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+
+  $('customer').innerHTML = journeys(d.customerJourneys, 'No customer orders. Place one in the webshop.', (j) => `${j.priority} · ${new Date(j.orderedAt).toLocaleDateString()}`);
+  $('supplier').innerHTML = journeys(d.supplierJourneys, d.noveltyVisible ? 'No supplier orders. Use “Order 50” under Low stock.' : 'Novelty Goods is not reachable (or login failed).', () => '');
+
+  $('alerts').innerHTML = d.alerts.length
+    ? d.alerts.map((a) => `<div class="row problem"><span class="tag">${esc(a.service)}</span>${esc(a.text)}</div>`).join('')
+    : '<div class="empty">No open problems.</div>';
+  $('lowstock').innerHTML = d.lowStock.length
+    ? d.lowStock.map((p) => `<div class="row"><span class="tag">${esc(p.sku)}</span>${esc(p.available)} left (reorder at ${esc(p.reorderLevel)})
+        <br><button data-reorder="${esc(p.sku)}"><span>Order 50 at Novelty Goods</span></button></div>`).join('')
+    : '<div class="empty">Stock is fine.</div>';
+  $('events').innerHTML = d.events.length
+    ? d.events.map((e) => `<div class="row ${e.kind}"><time>${time(e.at)}</time><span class="tag">${esc(e.service)}</span>${esc(e.text)}</div>`).join('')
+    : '<div class="empty">Waiting for the first update from DHL…</div>';
+}
+
+async function refresh() {
+  try {
+    const res = await fetch('/api/overview');
+    render(await res.json());
+  } catch {
+    $('updated').textContent = 'Control tower not reachable';
+  }
+}
+
+document.addEventListener('click', async (e) => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const res = button.dataset.reorder
+      ? await fetch('/api/reorder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sku: button.dataset.reorder, quantity: 50 }) })
+      : await fetch('/api/actions/' + encodeURIComponent(button.dataset.action), { method: 'POST' });
+    const body = await res.json();
+    toast(body.ok ? body.message : 'Could not do that: ' + body.error);
+  } finally {
+    await refresh();
+  }
+});
+
+refresh();
+setInterval(refresh, 4000);
+</script>
+</body>
+</html>

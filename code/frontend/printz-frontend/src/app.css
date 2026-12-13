@@ -1,0 +1,22 @@
+@import 'tailwindcss';
+
+/*
+  Design tokens for PrintZ, taken from the wireframes.
+  Referencing e.g. `bg-brand-600` in markup pulls from here.
+*/
+@theme {
+  --font-sans: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
+
+  --color-brand-100: #dceaf7; /* panels */
+  --color-brand-300: #a6caec; /* header and table head */
+  --color-brand-600: #156082; /* warning banner, lines, current status */
+  --color-brand-900: #042433; /* borders */
+}
+
+html {
+  font-family: var(--font-sans);
+}
+
+body {
+  margin: 0;
+}

@@ -1,0 +1,199 @@
+# Runs EVERY service and frontend together:   docker compose up --build
+# Stop:  docker compose down      Wipe all databases too:  docker compose down -v
+#
+#  Frontends                          Backends
+#  5173  webshop                      3000  api-gateway-service
+#  5174  warehouse-ui                 4001  auth-service
+#  5175  novelty-goods                4002  dhl-service (+ its own planner UI)
+#  5176  printz-frontend              4003  webshop-service
+#  4000  control tower                4004  warehouse-service
+#                                     4005  novelty-goods-service
+#                                     4006  printz-service
+#
+# Demo login everywhere: student@example.com / supersecret1 (admin@example.com for admin)
+
+services:
+  # ---------- backend ----------
+  auth-service:
+    build: ./backend/auth-service
+    environment:
+      DATABASE_URL: file:/data/database.sqlite
+      PORT: 4001
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-in-production}
+      JWT_EXPIRES_IN: 7d
+      SEED_DATABASE: "true"
+    volumes:
+      - auth-data:/data
+    ports:
+      - "4001:4001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  api-gateway-service:
+    build: ./backend/api-gateway-service
+    environment:
+      PORT: 3000
+      AUTH_SERVICE_URL: http://auth-service:4001
+      NOVELTY_GOODS_SERVICE_URL: http://novelty-goods-service:4005
+    depends_on:
+      - auth-service
+    ports:
+      - "3000:3000"
+
+  dhl-service:
+    build: ./backend/dhl-service
+    environment:
+      DATABASE_URL: file:/data/database.sqlite
+      PORT: 4002
+      SEED_DATABASE: "true"
+      AUTO_PROCESS: "true"
+      AUTO_STEP_SECONDS: 30
+      # Every DHL update goes to the control tower; PRZ-/SUP- orders report back to PrintZ / the warehouse
+      CONTROL_TOWER_URL: http://control-tower-service:4000/events
+      SOURCE_SERVICES: PRZ=http://printz-service:4006/printz,SUP=http://warehouse-service:4004/warehouse
+    volumes:
+      - dhl-data:/data
+    ports:
+      - "4002:4002"
+
+  webshop-service:
+    build: ./backend/webshop-service
+    environment:
+      DATABASE_URL: file:/data/database.sqlite
+      PORT: 4003
+      TOKEN_SECRET: dev-webshop-secret-change-in-production
+      SEED_DATABASE: "true"
+    volumes:
+      - webshop-data:/data
+    ports:
+      - "4003:4003"
+
+  warehouse-service:
+    build: ./backend/warehouse-service
+    environment:
+      DATABASE_URL: file:/data/warehouse.sqlite
+      PORT: 4004
+      SEED_DATABASE: "true"
+      WEBSHOP_URL: http://webshop-service:4003
+      PRINTZ_URL: http://printz-service:4006
+      NOVELTY_URL: http://novelty-goods-service:4005
+      NOVELTY_SERVICE_KEY: ${SUPPLIER_SERVICE_KEY:-local-dev-supplier-key-1234567890}
+      DHL_URL: http://dhl-service:4002
+    volumes:
+      - warehouse-data:/data
+    ports:
+      - "4004:4004"
+
+  novelty-goods-migrate:
+    build:
+      context: ./backend/novelty-goods-service
+      target: migration
+    environment:
+      DATABASE_URL: file:/data/database.sqlite
+      SEED_DATABASE: "true"
+    volumes:
+      - novelty-goods-data:/data
+    restart: "no"
+
+  novelty-goods-service:
+    build:
+      context: ./backend/novelty-goods-service
+      target: runtime
+    environment:
+      DATABASE_URL: file:/data/database.sqlite
+      PORT: 4005
+      HOST: 0.0.0.0
+      AUTH_SERVICE_URL: http://auth-service:4001
+      MONITOR_EMAILS: student@example.com
+      SUPPLIER_SERVICE_KEY: ${SUPPLIER_SERVICE_KEY:-local-dev-supplier-key-1234567890}
+      DHL_SERVICE_URL: http://dhl-service:4002
+      DEMO_MODE: "false"
+    volumes:
+      - novelty-goods-data:/data
+    depends_on:
+      novelty-goods-migrate:
+        condition: service_completed_successfully
+      auth-service:
+        condition: service_healthy
+    ports:
+      - "4005:4005"
+
+  printz-service:
+    build: ./backend/printz-service
+    environment:
+      DATABASE_URL: file:/data/database.sqlite
+      PORT: 4006
+      SEED_DATABASE: "true"
+      WEBSHOP_URL: http://webshop-service:4003
+      DHL_URL: http://dhl-service:4002
+    volumes:
+      - printz-data:/data
+    ports:
+      - "4006:4006"
+
+  control-tower-service:
+    build: ./backend/control-tower-service
+    environment:
+      PORT: 4000
+      GATEWAY_URL: http://api-gateway-service:3000
+      AUTH_SERVICE_URL: http://auth-service:4001
+      DHL_URL: http://dhl-service:4002
+      WEBSHOP_URL: http://webshop-service:4003
+      WAREHOUSE_URL: http://warehouse-service:4004
+      NOVELTY_URL: http://novelty-goods-service:4005
+      PRINTZ_URL: http://printz-service:4006
+      NOVELTY_SERVICE_KEY: ${SUPPLIER_SERVICE_KEY:-local-dev-supplier-key-1234567890}
+    ports:
+      - "4000:4000"
+
+  # ---------- frontend ----------
+  webshop-frontend:
+    build: ./frontend/webshop
+    environment:
+      # Called from the browser, so it stays localhost
+      VITE_WEBSHOP_API_URL: http://localhost:4003
+    depends_on:
+      - webshop-service
+    ports:
+      - "5173:5173"
+
+  warehouse-ui:
+    build: ./frontend/warehouse-ui
+    depends_on:
+      - warehouse-service
+    ports:
+      - "5174:5174"
+
+  novelty-goods-frontend:
+    build: ./frontend/novelty-goods
+    environment:
+      ORIGIN: http://localhost:5175
+      AUTH_SERVICE_URL: http://api-gateway-service:3000
+      SUPPLIER_API_URL: http://api-gateway-service:3000/novelty-goods
+      REFRESH_SECONDS: "15"
+    depends_on:
+      - novelty-goods-service
+      - api-gateway-service
+    ports:
+      - "5175:5175"
+
+  printz-frontend:
+    build: ./frontend/printz-frontend
+    environment:
+      # Called from the SvelteKit server inside Docker, so it uses the service name
+      PRINTZ_API_URL: http://printz-service:4006
+    depends_on:
+      - printz-service
+    ports:
+      - "5176:5176"
+
+volumes:
+  auth-data:
+  dhl-data:
+  webshop-data:
+  warehouse-data:
+  novelty-goods-data:
+  printz-data:

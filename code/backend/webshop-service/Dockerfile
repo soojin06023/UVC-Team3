@@ -28,10 +28,10 @@ COPY --from=build /app/package.json /app/prisma.config.ts ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/dist ./dist
-# prisma/seed.ts imports the generated client source
-COPY --from=build /app/src/generated ./src/generated
+# prisma/seed.ts imports the generated client and src/lib + src/domain, so it needs the whole src folder
+COPY --from=build /app/src ./src
 COPY entrypoint.sh ./
-RUN chmod +x entrypoint.sh && mkdir -p /data
+RUN sed -i "s/\r$//" entrypoint.sh && chmod +x entrypoint.sh && mkdir -p /data
 
 EXPOSE 4003
 ENTRYPOINT ["./entrypoint.sh"]

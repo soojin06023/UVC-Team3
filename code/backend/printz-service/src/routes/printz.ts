@@ -4,6 +4,8 @@ import { asyncHandler, HttpError } from '../middleware/errorHandling.js';
 import { IssueService } from '../services/IssueService.js';
 import { OrderService } from '../services/OrderService.js';
 import { ShipmentService } from '../services/ShipmentService.js';
+import { bookDhl, reportToWebshop } from '../integrations/links.js';
+import { integrationRouter } from '../integrations/routes.js';
 
 const router = Router();
 const issueService = new IssueService();
@@ -12,6 +14,9 @@ const shipmentService = new ShipmentService();
 
 // ids arrive as strings in the URL, so convert and validate them
 const idSchema = z.coerce.number().int().positive();
+
+// Endpoints for the other services: new orders from the warehouse, DHL intake and status updates
+router.use(integrationRouter);
 
 // Orders
 router.get('/orders', asyncHandler(async (_req, res) => {
@@ -28,7 +33,14 @@ router.get('/orders/:id', asyncHandler(async (req, res) => {
 router.patch('/orders/:id/status', asyncHandler(async (req, res) => {
   const id = idSchema.parse(req.params.id);
   const { status } = z.object({ status: z.string().min(1) }).parse(req.body);
-  res.json(await orderService.updateStatus(id, status));
+  const order = await orderService.updateStatus(id, status);
+  // Keep the customer order in the webshop up to date; a shipped order is booked with DHL
+  if (status === 'In production') await reportToWebshop(order.externalRef, 'PRINTING');
+  if (status === 'Shipped') {
+    await reportToWebshop(order.externalRef, 'SHIPPED');
+    await bookDhl(order.id);
+  }
+  res.json(order);
 }));
 
 //shipments

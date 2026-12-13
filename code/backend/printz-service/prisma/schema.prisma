@@ -27,6 +27,9 @@ model Order {
   shipToAddress String   @map("ship_to_address")
   deadline      DateTime
   statusId      Int      @map("status_id")
+  // Links to the other services: the webshop order (WEB-nnnn) and the DHL shipment number
+  externalRef   String?  @unique @map("external_ref")
+  trackingNo    String?  @map("tracking_no")
 
   status   Status        @relation(fields: [statusId], references: [id])
   details  OrderDetail[]

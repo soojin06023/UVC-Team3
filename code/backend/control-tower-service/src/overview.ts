@@ -1,0 +1,261 @@
+import { services, screens, tryCall, monitorToken } from './services.js';
+import { events } from './events.js';
+
+// Reads every service and links their records into journeys:
+//   Customer order: Webshop WEB-nnnn → Warehouse order (externalId) → PrintZ order (externalRef) → DHL (PRZ-nnnn)
+//   Supplier order: Warehouse SUP-... → Novelty Goods order (same id) → DHL (same id) → Warehouse goods receipt
+
+type State = 'done' | 'active' | 'problem' | 'waiting';
+export type Stage = { service: string; ref: string | null; status: string; state: State; note?: string; action?: { id: string; label: string } };
+
+const DHL_PROBLEMS = ['HELD_AT_CUSTOMS', 'STRIKE', 'UNKNOWN', 'RETURNED'];
+const waiting = (service: string, note = 'Not there yet'): Stage => ({ service, ref: null, status: '—', state: 'waiting', note });
+
+const healthTargets = [
+  ['Webshop', 'webshop', services.webshop, screens.webshop],
+  ['Warehouse', 'warehouse', services.warehouse, screens.warehouse],
+  ['PrintZ', 'printz', services.printz, screens.printz],
+  ['Novelty Goods', 'novelty', services.novelty, screens.novelty],
+  ['DHL', 'dhl', services.dhl, screens.dhl],
+  ['Auth', 'auth', services.auth, null],
+  ['API gateway', 'gateway', services.gateway, null],
+] as const;
+
+function dhlStage(shipment: any): Stage {
+  if (!shipment) return waiting('DHL', 'No shipment yet');
+  const openIncident = shipment.incidents?.length > 0;
+  return {
+    service: 'DHL',
+    ref: shipment.shipmentNo,
+    status: shipment.status,
+    state: shipment.status === 'DELIVERED' ? 'done' : openIncident || DHL_PROBLEMS.includes(shipment.status) ? 'problem' : 'active',
+    note: shipment.events?.[0]?.location ?? undefined,
+  };
+}
+
+export async function buildOverview() {
+  const token = await monitorToken();
+  const [health, webshopFeed, whOrders, whReceipts, whExceptions, whInventory, przOrders, przIssues, dhlShipments, noveltyOrders] =
+    await Promise.all([
+      Promise.all(
+        healthTargets.map(async ([name, key, url, screen]) => {
+          const started = Date.now();
+          const body = await tryCall(`${url}/health`);
+          return { key, name, url, screen, up: !!body, ms: Date.now() - started };
+        }),
+      ),
+      tryCall(`${services.webshop}/status-feed`),
+      tryCall(`${services.warehouse}/warehouse/orders`),
+      tryCall(`${services.warehouse}/warehouse/receipts`),
+      tryCall(`${services.warehouse}/warehouse/exceptions?status=OPEN`),
+      tryCall(`${services.warehouse}/warehouse/inventory`),
+      tryCall(`${services.printz}/printz/orders`),
+      tryCall(`${services.printz}/printz/issues`),
+      tryCall(`${services.dhl}/shipments`),
+      token ? tryCall(`${services.novelty}/supplier-orders?scope=all`, { headers: { Authorization: `Bearer ${token}` } }) : null,
+    ]);
+
+  const webOrders: any[] = webshopFeed?.orders ?? [];
+  const warehouseOrders: any[] = whOrders?.data ?? [];
+  const receipts: any[] = whReceipts?.data ?? [];
+  const printzOrders: any[] = Array.isArray(przOrders) ? przOrders : [];
+  const shipments: any[] = Array.isArray(dhlShipments) ? dhlShipments : [];
+  const supplierOrders: any[] = noveltyOrders?.data ?? [];
+  const shipmentFor = (orderNo: string) => shipments.find((s) => s.sourceOrderNo === orderNo);
+  const przNo = (id: number) => `PRZ-${String(id).padStart(4, '0')}`;
+
+  // ---------- customer orders ----------
+  const customerJourneys = webOrders
+    .sort((a, b) => new Date(b.orderedAt).getTime() - new Date(a.orderedAt).getTime())
+    .map((order) => {
+      const wh = warehouseOrders.find((o) => o.externalId === order.webOrderNo);
+      const prz = printzOrders.find((o) => o.externalRef === order.webOrderNo);
+      const dhl = prz ? shipmentFor(przNo(prz.id)) : undefined;
+      const final = ['COMPLETED', 'DELIVERED'].includes(order.status);
+      const stages: Stage[] = [
+        {
+          service: 'Webshop',
+          ref: order.webOrderNo,
+          status: order.status,
+          state: order.status === 'CANCELLED' ? 'problem' : final ? 'done' : 'active',
+          note: `${order.priority} · ${order.customer?.companyName ?? order.customer?.name ?? ''}`,
+        },
+        wh
+          ? {
+              service: 'Warehouse',
+              ref: `#${wh.id}`,
+              status: wh.status,
+              state: wh.status === 'DISPATCHED' ? 'done' : 'active',
+              action: wh.status === 'DISPATCHED' ? undefined : { id: `warehouse:${wh.id}`, label: nextWarehouseLabel(wh.status) },
+            }
+          : waiting('Warehouse', order.status === 'PLACED' ? 'Warehouse picks it up within 10 s' : 'Placed before the services were linked'),
+        prz
+          ? {
+              service: 'PrintZ',
+              ref: przNo(prz.id),
+              status: prz.status?.name ?? '?',
+              state: ['Shipped', 'Delivered'].includes(prz.status?.name) ? 'done' : prz.issues?.some((i: any) => i.isActive) ? 'problem' : 'active',
+              action: prz.status?.name === 'Received' ? { id: `printz:${prz.id}`, label: 'Start printing' } : prz.status?.name === 'In production' ? { id: `printz:${prz.id}`, label: 'Mark shipped' } : undefined,
+            }
+          : waiting('PrintZ', 'Arrives when the warehouse dispatches'),
+        prz ? dhlStage(dhl) : waiting('DHL', 'Booked when PrintZ ships'),
+      ];
+      return { id: order.webOrderNo, priority: order.priority, orderedAt: order.orderedAt, stages };
+    });
+
+  // ---------- supplier orders ----------
+  const supplierIds = new Set<string>([
+    ...receipts.filter((r) => r.reference?.startsWith('SUP-')).map((r) => r.reference),
+    ...supplierOrders.map((o) => o.id),
+  ]);
+  const supplierJourneys = [...supplierIds]
+    .map((id) => {
+      const receipt = receipts.find((r) => r.reference === id);
+      const ng = supplierOrders.find((o) => o.id === id);
+      const dhl = shipmentFor(id);
+      const ngAction = !ng
+        ? undefined
+        : ng.status === 'RECEIVED'
+          ? { id: `novelty:${id}`, label: 'Start preparing' }
+          : ng.status === 'PROCESSING'
+            ? { id: `novelty:${id}`, label: 'Mark prepared' }
+            : ng.status === 'READY_FOR_PICKUP' && ng.shipment?.pickupStatus === 'REQUESTED'
+              ? { id: `novelty:${id}`, label: 'Book DHL pickup' }
+              : undefined;
+      const stages: Stage[] = [
+        receipt
+          ? { service: 'Warehouse', ref: id, status: 'ORDERED', state: 'done', note: receipt.lines?.map((l: any) => `${l.expectedQty}× ${l.product?.sku}`).join(', ') }
+          : { service: 'Warehouse', ref: id, status: 'not from this warehouse', state: 'waiting', note: 'Demo order in Novelty Goods' },
+        ng
+          ? {
+              service: 'Novelty Goods',
+              ref: ng.id,
+              status: ng.status,
+              state: ng.exceptions?.length ? 'problem' : ng.status === 'HANDED_OVER_TO_DHL' ? 'done' : 'active',
+              note: ng.shipment?.pickupStatus ? `pickup ${ng.shipment.pickupStatus}` : undefined,
+              action: ngAction,
+            }
+          : waiting('Novelty Goods', 'Not received by the supplier'),
+        dhlStage(dhl),
+        receipt
+          ? {
+              service: 'Goods-in',
+              ref: `#${receipt.id}`,
+              status: receipt.status,
+              state: receipt.status === 'RECEIVED' ? 'done' : dhl?.status === 'DELIVERED' ? 'active' : 'waiting',
+              note: receipt.notes ?? undefined,
+              action: dhl?.status === 'DELIVERED' && receipt.status !== 'RECEIVED' ? { id: `receive:${receipt.id}`, label: 'Receive goods' } : undefined,
+            }
+          : waiting('Goods-in', '—'),
+      ];
+      return { id, createdAt: ng?.createdAt ?? receipt?.createdAt, stages };
+    })
+    .sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime());
+
+  // ---------- alerts ----------
+  const alerts: { service: string; text: string }[] = [];
+  for (const e of whExceptions?.data ?? []) alerts.push({ service: 'Warehouse', text: `${e.type}: ${e.description}` });
+  for (const i of Array.isArray(przIssues) ? przIssues : []) {
+    if (i.isActive) alerts.push({ service: 'PrintZ', text: `${i.issueType?.name ?? 'Issue'} on order ${przNo(i.orderId)}${i.description ? `: ${i.description}` : ''}` });
+  }
+  for (const s of shipments) {
+    for (const inc of s.incidents ?? []) alerts.push({ service: 'DHL', text: `${s.shipmentNo} (${s.sourceOrderNo}): ${inc.type} – affects ${inc.effect}` });
+  }
+  for (const o of supplierOrders) {
+    for (const ex of o.exceptions ?? []) alerts.push({ service: 'Novelty Goods', text: `${o.id}: ${ex.type} ${ex.sku ?? ''}` });
+  }
+  if (webshopFeed?.openComplaints) alerts.push({ service: 'Webshop', text: `${webshopFeed.openComplaints} open complaint(s) or return(s)` });
+
+  // Stock per product over all locations, compared with its reorder level
+  const products = await tryCall(`${services.warehouse}/warehouse/products`);
+  const available = new Map<number, number>();
+  for (const row of whInventory?.data ?? []) available.set(row.productId, (available.get(row.productId) ?? 0) + row.available);
+  const lowStock = (products?.data ?? [])
+    .filter((p: any) => p.reorderLevel > 0 && (available.get(p.id) ?? 0) <= p.reorderLevel)
+    .map((p: any) => ({ sku: p.sku, name: p.name, available: available.get(p.id) ?? 0, reorderLevel: p.reorderLevel }));
+
+  const counts = {
+    customerOrders: webOrders.length,
+    openCustomerOrders: webOrders.filter((o) => !['COMPLETED', 'CANCELLED'].includes(o.status)).length,
+    inPrinting: printzOrders.filter((o) => ['Received', 'In production'].includes(o.status?.name)).length,
+    shipmentsMoving: shipments.filter((s) => !['DELIVERED', 'RETURNED'].includes(s.status)).length,
+    supplierOrdersOpen: supplierOrders.filter((o) => o.status !== 'HANDED_OVER_TO_DHL').length,
+    alerts: alerts.length,
+  };
+
+  // ---------- route map ----------
+  // Services are the stops; DHL shipments are the lines between them (one line per active shipment).
+  const up = (key: string) => health.find((h) => h.key === key)?.up ?? false;
+  const roleOf = (party: any) => party?.role ?? 'customer';
+  const ROUTES = [
+    { id: 'novelty-warehouse', from: 'supplier', to: 'warehouse' },
+    { id: 'warehouse-printz', from: 'warehouse', to: 'printz' },
+    { id: 'printz-customer', from: 'printz', to: 'customer' },
+  ];
+  const routes = ROUTES.map((route) => {
+    const onRoute = shipments.filter(
+      (s) => roleOf(s.sender) === route.from && roleOf(s.receiver) === route.to && !['DELIVERED', 'RETURNED'].includes(s.status),
+    );
+    return {
+      id: route.id,
+      shipments: onRoute.map((s) => ({
+        shipmentNo: s.shipmentNo,
+        orderNo: s.sourceOrderNo,
+        status: s.status,
+        // Blue on the map: DHL does not know where the shipment is
+        unknown: s.status === 'UNKNOWN' && !(s.incidents?.length > 0),
+        problem: s.incidents?.length > 0 || (DHL_PROBLEMS.includes(s.status) && s.status !== 'UNKNOWN'),
+      })),
+    };
+  });
+  const problemsOf = (service: string) => alerts.filter((a) => a.service === service).map((a) => a.text);
+  const node = (key: string, isUp: boolean, problems: string[]) => ({
+    key,
+    up: isUp,
+    // green = fine, red = running but has a problem, blue = unknown (service down or not answering)
+    state: !isUp ? 'unknown' : problems.length ? 'bad' : 'good',
+    problems: isUp ? problems : ['Not answering · status unknown'],
+  });
+  const network = {
+    nodes: [
+      node('customer', up('webshop'), webshopFeed?.openComplaints ? [`${webshopFeed.openComplaints} open complaint(s) or return(s)`] : []),
+      node('webshop', up('webshop'), []),
+      node('warehouse', up('warehouse'), [...problemsOf('Warehouse'), ...lowStock.map((p: any) => `Low stock: ${p.sku} (${p.available} left)`)]),
+      node('printz', up('printz'), problemsOf('PrintZ')),
+      node('novelty', up('novelty'), problemsOf('Novelty Goods')),
+    ],
+    routes,
+    dhlUp: up('dhl'),
+  };
+
+  return {
+    at: new Date(),
+    network,
+    health,
+    counts,
+    customerJourneys,
+    supplierJourneys,
+    alerts,
+    lowStock,
+    events: events.slice(0, 40),
+    noveltyVisible: !!noveltyOrders,
+  };
+}
+
+function nextWarehouseLabel(status: string) {
+  switch (status) {
+    case 'RECEIVED':
+      return 'Reserve stock';
+    case 'RESERVED':
+    case 'PICKING':
+      return 'Pick';
+    case 'PICKED':
+      return 'Pack';
+    case 'PACKED':
+      return 'Ready for dispatch';
+    case 'READY_FOR_DISPATCH':
+      return 'Dispatch to PrintZ';
+    default:
+      return 'Next step';
+  }
+}
