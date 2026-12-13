@@ -1,0 +1,85 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// Follows the PrintZ ERD in the design document.
+
+model Status {
+  id   Int    @id @default(autoincrement()) @map("status_id")
+  name String @unique
+
+  orders       Order[]
+  orderDetails OrderDetail[]
+
+  @@map("status")
+}
+
+model Order {
+  id            Int      @id @default(autoincrement()) @map("order_id")
+  shipToName    String   @map("ship_to_name")
+  shipToAddress String   @map("ship_to_address")
+  deadline      DateTime
+  statusId      Int      @map("status_id")
+
+  status   Status        @relation(fields: [statusId], references: [id])
+  details  OrderDetail[]
+  shipment Shipment? // 0..1: an order has at most one shipment
+  issues   Issue[]
+
+  @@map("orders")
+}
+
+model OrderDetail {
+  id       Int    @id @default(autoincrement()) @map("order_detail_id")
+  orderId  Int    @map("order_id")
+  sku      String
+  picture  String
+  quantity Int
+  statusId Int    @map("status_id")
+
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status Status @relation(fields: [statusId], references: [id])
+
+  @@map("order_details")
+}
+
+model Shipment {
+  id            Int      @id @default(autoincrement()) @map("shipment_id")
+  orderId       Int      @unique @map("order_id") // @unique makes it one-to-one
+  shipmentDate  DateTime @map("shipment_date")
+  returnAddress String   @map("return_address")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("shipments")
+}
+
+model IssueType {
+  id   Int    @id @default(autoincrement()) @map("issue_type_id")
+  name String @unique
+
+  issues Issue[]
+
+  @@map("issue_types")
+}
+
+model Issue {
+  id          Int      @id @default(autoincrement()) @map("issue_id")
+  orderId     Int      @map("order_id")
+  issueTypeId Int      @map("issue_type_id")
+  isActive    Boolean  @map("is_active")
+  description String? // NULL allowed per the ERD
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  order     Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  issueType IssueType @relation(fields: [issueTypeId], references: [id])
+
+  @@map("issues")
+}
