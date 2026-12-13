@@ -25,11 +25,11 @@ router.get('/orders/:id', asyncHandler(async (req, res) => {
   res.json(order);
 }));
 
-/*router.patch('/orders/:id/status', asyncHandler(async (req, res) => {
+router.patch('/orders/:id/status', asyncHandler(async (req, res) => {
   const id = idSchema.parse(req.params.id);
   const { status } = z.object({ status: z.string().min(1) }).parse(req.body);
   res.json(await orderService.updateStatus(id, status));
-}));*/
+}));
 
 //shipments
 router.get('/shipments', asyncHandler(async (_req, res) => {
@@ -55,10 +55,10 @@ router.get('/issues/:id', asyncHandler(async (req, res) => {
   res.json(issue);
 }));
 
-/*router.patch('/issues/:id', asyncHandler(async (req, res) => {
+router.patch('/issues/:id', asyncHandler(async (req, res) => {
   const id = idSchema.parse(req.params.id);
   const { isActive } = z.object({ isActive: z.boolean() }).parse(req.body);
   res.json(await issueService.setActive(id, isActive));
-}));*/
+}));
 
 export default router;
