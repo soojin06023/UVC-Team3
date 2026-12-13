@@ -1,5 +1,4 @@
-{
-  "name": "warehouse-service",
+{  "name": "warehouse-service",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -7,7 +6,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@prisma/adapter-better-sqlite3": "^7.10.1",
