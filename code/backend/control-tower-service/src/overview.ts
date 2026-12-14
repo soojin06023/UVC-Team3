@@ -12,7 +12,7 @@ type State = 'done' | 'active' | 'problem' | 'waiting';
 export type Stage = { service: string; ref: string | null; status: string; state: State; note?: string; action?: { id: string; label: string } };
 
 const DHL_PROBLEMS = ['HELD_AT_CUSTOMS', 'STRIKE', 'UNKNOWN', 'RETURNED'];
-const waiting = (service: string, note = 'Not there yet'): Stage => ({ service, ref: null, status: '—', state: 'waiting', note });
+const waiting = (service: string, note = 'Not reached yet'): Stage => ({ service, ref: null, status: '—', state: 'waiting', note });
 
 const healthTargets = [
   ['Webshop', 'webshop', services.webshop, screens.webshop],
@@ -89,7 +89,7 @@ export async function buildOverview() {
           ref: order.webOrderNo,
           status: order.status,
           state: order.status === 'CANCELLED' ? 'problem' : final ? 'done' : 'active',
-          note: `${order.priority} · ${order.customer?.companyName ?? order.customer?.name ?? ''}`,
+          note: `${order.priority}, ${order.customer?.companyName ?? order.customer?.name ?? ''}`,
         },
         wh
           ? {
@@ -101,8 +101,8 @@ export async function buildOverview() {
             }
           : waiting('Warehouse', order.status === 'PLACED' ? 'Warehouse picks it up within 10 s' : 'Placed before the services were linked'),
         wh?.status === 'DISPATCHED'
-          ? { ...dhlStage(shipmentFor(`WH-${order.webOrderNo}`)), service: 'DHL → PrintZ' }
-          : waiting('DHL → PrintZ', 'Booked when the warehouse dispatches'),
+          ? { ...dhlStage(shipmentFor(`WH-${order.webOrderNo}`)), service: 'DHL to PrintZ' }
+          : waiting('DHL to PrintZ', 'Booked when the warehouse dispatches'),
         prz
           ? {
               service: 'PrintZ',
@@ -112,7 +112,7 @@ export async function buildOverview() {
               action: prz.status?.name === 'Received' ? { id: `printz:${prz.id}`, label: 'Start printing' } : prz.status?.name === 'In production' ? { id: `printz:${prz.id}`, label: 'Mark shipped' } : undefined,
             }
           : waiting('PrintZ', 'Arrives when DHL delivers the blanks'),
-        prz ? { ...dhlStage(dhl), service: 'DHL → customer' } : waiting('DHL → customer', 'Booked when PrintZ ships'),
+        prz ? { ...dhlStage(dhl), service: 'DHL to customer' } : waiting('DHL to customer', 'Booked when PrintZ ships'),
       ];
       const archived = ['COMPLETED', 'DELIVERED', 'CANCELLED'].includes(order.status);
       const search = [
@@ -191,7 +191,7 @@ export async function buildOverview() {
     if (i.isActive) alerts.push({ service: 'PrintZ', text: `${i.issueType?.name ?? 'Issue'} on order ${przNo(i.orderId)}${i.description ? `: ${i.description}` : ''}` });
   }
   for (const s of shipments) {
-    for (const inc of s.incidents ?? []) alerts.push({ service: 'DHL', text: `${s.shipmentNo} (${s.sourceOrderNo}): ${inc.type} – affects ${inc.effect}` });
+    for (const inc of s.incidents ?? []) alerts.push({ service: 'DHL', text: `${s.shipmentNo} (${s.sourceOrderNo}): ${String(inc.type).toLowerCase()}, affects ${String(inc.effect).toLowerCase()}` });
   }
   for (const o of supplierOrders) {
     // Only our own orders matter here. Novelty Goods also holds demo orders of other customers,
@@ -200,7 +200,7 @@ export async function buildOverview() {
     for (const ex of o.exceptions ?? []) {
       if (ex.resolvedAt) continue; // fixed at the supplier, nothing to watch
       const what = String(ex.type).toLowerCase().replace(/_/g, ' ');
-      alerts.push({ service: 'Novelty Goods', text: `${o.id}: ${what}${ex.sku ? ` (${ex.sku})` : ''}${ex.description ? ` – ${ex.description}` : ''}` });
+      alerts.push({ service: 'Novelty Goods', text: `${o.id}: ${what}${ex.sku ? ` (${ex.sku})` : ''}${ex.description ? `. ${ex.description}` : ''}` });
     }
   }
   if (webshopFeed?.openComplaints) alerts.push({ service: 'Webshop', text: `${webshopFeed.openComplaints} open complaint(s) or return(s)` });
@@ -289,7 +289,7 @@ export async function buildOverview() {
     up: isUp,
     // green = fine, red = running but has a problem, blue = unknown (service down or not answering)
     state: !isUp ? 'unknown' : items.length ? 'bad' : 'good',
-    problems: isUp ? items.map((i) => i.text) : ['Not answering · status unknown'],
+    problems: isUp ? items.map((i) => i.text) : ['Not responding'],
     keys: isUp ? items.map((i) => i.key) : [''],
   });
   const network = {

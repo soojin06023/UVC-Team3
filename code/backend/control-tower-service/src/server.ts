@@ -98,7 +98,8 @@ app.post('/api/reorder', async (req, res) => {
   }
 });
 
-app.use(express.static(publicDir));
+// The dashboard changes with every update, so browsers must never serve an old copy
+app.use(express.static(publicDir, { setHeaders: (res) => res.setHeader('Cache-Control', 'no-store') }));
 
 app.listen(port, () => {
   console.log(`Control tower running at http://localhost:${port}`);

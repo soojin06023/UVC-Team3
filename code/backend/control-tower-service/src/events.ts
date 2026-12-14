@@ -22,7 +22,7 @@ export function addDhlEvent(e: any) {
         ? `incident on ${e.shipmentNo} (${e.sourceOrderNo}): ${e.incident?.type ?? ''}`
         : e.type === 'shipment.incident_resolved'
           ? `incident solved on ${e.shipmentNo} (${e.sourceOrderNo})`
-          : `${e.shipmentNo} (${e.sourceOrderNo}) → ${e.status}${e.location ? ` · ${e.location}` : ''}`;
+          : `${e.shipmentNo} (${e.sourceOrderNo}) ${String(e.status).toLowerCase().replace(/_/g, ' ')}${e.location ? ` in ${e.location}` : ''}`;
   const kind = e.type === 'shipment.incident' || PROBLEMS.includes(e.status) ? 'problem' : e.status === 'DELIVERED' ? 'done' : 'info';
   addEvent('DHL', what, kind, e.occurredAt ?? undefined);
   return true;
