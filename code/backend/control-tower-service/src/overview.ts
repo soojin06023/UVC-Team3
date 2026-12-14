@@ -65,14 +65,10 @@ export async function buildOverview() {
   const supplierOrders: any[] = noveltyOrders?.data ?? [];
   const shipmentFor = (orderNo: string) => shipments.find((s) => s.sourceOrderNo === orderNo);
   const przNo = (id: number) => `PRZ-${String(id).padStart(4, '0')}`;
-  // Only shipments for our own orders. DHL's demo data also holds shipments for orders
-  // that exist nowhere else (e.g. other customers' SUP-01xx), which nobody here can act on.
-  const ours = new Set<string>([
-    ...printzOrders.map((o) => przNo(o.id)),
-    ...receipts.map((r) => r.reference).filter(Boolean),
-  ]);
+  // Every DHL shipment counts, simulated requests included. Only DHL's built-in demo history
+  // (order numbers in the 9000 range, e.g. PRZ-9028) is left out: nobody here can act on it.
   const shipments: any[] = (Array.isArray(dhlShipments) ? dhlShipments : []).filter(
-    (s) => String(s.sourceOrderNo ?? '').startsWith('WH-') || ours.has(s.sourceOrderNo),
+    (s) => !/^(PRZ|SUP|WH)-9\d{3}$/.test(String(s.sourceOrderNo ?? '')),
   );
 
   // ---------- customer orders ----------
@@ -99,7 +95,7 @@ export async function buildOverview() {
               state: wh.status === 'DISPATCHED' ? 'done' : 'active',
               action: wh.status === 'DISPATCHED' ? undefined : { id: `warehouse:${wh.id}`, label: nextWarehouseLabel(wh.status) },
             }
-          : waiting('Warehouse', order.status === 'PLACED' ? 'Warehouse picks it up within 10 s' : 'Placed before the services were linked'),
+          : waiting('Warehouse', order.status === 'PLACED' ? 'Warehouse picks it up within 10 s' : 'Order history, before go-live'),
         wh?.status === 'DISPATCHED'
           ? { ...dhlStage(shipmentFor(`WH-${order.webOrderNo}`)), service: 'DHL to PrintZ' }
           : waiting('DHL to PrintZ', 'Booked when the warehouse dispatches'),
@@ -114,7 +110,8 @@ export async function buildOverview() {
           : waiting('PrintZ', 'Arrives when DHL delivers the blanks'),
         prz ? { ...dhlStage(dhl), service: 'DHL to customer' } : waiting('DHL to customer', 'Booked when PrintZ ships'),
       ];
-      const archived = ['COMPLETED', 'DELIVERED', 'CANCELLED'].includes(order.status);
+      // Finished: closed in the webshop, or DHL delivered it to the customer
+      const archived = ['COMPLETED', 'DELIVERED', 'CANCELLED'].includes(order.status) || stages[stages.length - 1].state === 'done';
       const search = [
         order.webOrderNo, order.status, order.priority, order.customer?.name, order.customer?.companyName, order.customer?.email,
         ...(order.lines ?? []).map((l: any) => l.sku), ...stages.map((st) => st.ref ?? ''),

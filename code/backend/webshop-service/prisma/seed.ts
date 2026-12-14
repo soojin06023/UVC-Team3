@@ -65,9 +65,9 @@ type Line = { sku: string; quantity: number; customText?: string };
 const orders: { webOrderNo: string; invoiceNo: string; customerId: number; status: string; orderedDaysAgo: number; method: string; lines: Line[] }[] = [
   { webOrderNo: 'WEB-1040', invoiceNo: 'INV-5040', customerId: 1, status: 'COMPLETED', orderedDaysAgo: 12, method: 'IDEAL',
     lines: [{ sku: 'MUG-CUSTOM-WHT', quantity: 2, customText: 'Beste opa van de wereld' }] },
-  { webOrderNo: 'WEB-1041', invoiceNo: 'INV-5041', customerId: 2, status: 'SHIPPED', orderedDaysAgo: 4, method: 'INVOICE',
+  { webOrderNo: 'WEB-1041', invoiceNo: 'INV-5041', customerId: 2, status: 'COMPLETED', orderedDaysAgo: 4, method: 'INVOICE',
     lines: [{ sku: 'MUG-CUSTOM-WHT', quantity: 48, customText: 'Bakker Kantoorartikelen' }, { sku: 'SHIRT-CUSTOM-L-WHT', quantity: 10, customText: 'Team Bakker' }] },
-  { webOrderNo: 'WEB-1042', invoiceNo: 'INV-5042', customerId: 1, status: 'PRINTING', orderedDaysAgo: 2, method: 'CARD',
+  { webOrderNo: 'WEB-1042', invoiceNo: 'INV-5042', customerId: 1, status: 'PLACED', orderedDaysAgo: 2, method: 'CARD',
     lines: [{ sku: 'PLUSH-CUSTOM-TEDDY', quantity: 1, customText: 'Happy birthday Lisa!' }, { sku: 'PLUSH-XMAS-TEDDY', quantity: 1 }] },
   { webOrderNo: 'WEB-1043', invoiceNo: 'INV-5043', customerId: 2, status: 'PLACED', orderedDaysAgo: 0, method: 'INVOICE',
     lines: [{ sku: 'CUSHION-CUSTOM-WHT', quantity: 6, customText: 'Welkom bij Bakker' }] },

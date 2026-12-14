@@ -32,14 +32,14 @@ const shipments: {
   lines: [string, number][]; steps: Step[];
 }[] = [
   // ---- International ----
-  { shipmentNo: 'DHL-I-0001', scope: 'international', senderId: 1, receiverId: 2, sourceOrderNo: 'SUP-0101', priority: 'B2B',
+  { shipmentNo: 'DHL-I-0001', scope: 'international', senderId: 1, receiverId: 2, sourceOrderNo: 'SUP-9101', priority: 'B2B',
     dims: [120, 80, 100, 240], pickupIn: -240, etaIn: 72, lines: [['MUG-RED', 200], ['KEYCHAIN-NL', 500]],
     steps: [
       { status: 'BOOKED', location: 'Hong Kong', hoursAgo: 260 },
       { status: 'PICKED_UP', location: 'Hong Kong', hoursAgo: 240 },
       { status: 'IN_TRANSIT', location: 'Hong Kong International Airport', hoursAgo: 220 },
     ] },
-  { shipmentNo: 'DHL-I-0002', scope: 'international', senderId: 1, receiverId: 2, sourceOrderNo: 'SUP-0102', priority: 'B2B',
+  { shipmentNo: 'DHL-I-0002', scope: 'international', senderId: 1, receiverId: 2, sourceOrderNo: 'SUP-9102', priority: 'B2B',
     dims: [100, 60, 80, 150], pickupIn: -300, etaIn: 24, lines: [['TSHIRT-WHITE-M', 300]],
     steps: [
       { status: 'BOOKED', location: 'Hong Kong', hoursAgo: 320 },
@@ -47,10 +47,10 @@ const shipments: {
       { status: 'IN_TRANSIT', location: 'Leipzig hub', hoursAgo: 60 },
       { status: 'HELD_AT_CUSTOMS', location: 'Schiphol customs', hoursAgo: 20, note: 'Missing commercial invoice' },
     ] },
-  { shipmentNo: 'DHL-I-0003', scope: 'international', senderId: 7, receiverId: 3, sourceOrderNo: 'PRZ-0031', priority: 'B2B',
+  { shipmentNo: 'DHL-I-0003', scope: 'international', senderId: 7, receiverId: 3, sourceOrderNo: 'PRZ-9031', priority: 'B2B',
     dims: [60, 40, 40, 35], pickupIn: 12, etaIn: 300, lines: [['INK-CMYK-SET', 40], ['TRANSFER-PAPER-A4', 20]],
     steps: [{ status: 'BOOKED', location: 'Shenzhen', hoursAgo: 2 }] },
-  { shipmentNo: 'DHL-I-0004', scope: 'international', senderId: 1, receiverId: 2, sourceOrderNo: 'SUP-0099', priority: 'B2B',
+  { shipmentNo: 'DHL-I-0004', scope: 'international', senderId: 1, receiverId: 2, sourceOrderNo: 'SUP-9099', priority: 'B2B',
     dims: [120, 80, 120, 310], pickupIn: -400, etaIn: -10, lines: [['POSTER-A2', 1000]],
     steps: [
       { status: 'BOOKED', location: 'Hong Kong', hoursAgo: 420 },
@@ -59,7 +59,7 @@ const shipments: {
       { status: 'OUT_FOR_DELIVERY', location: 'Vlissingen', hoursAgo: 16 },
       { status: 'DELIVERED', location: 'Vlissingen', hoursAgo: 12, note: 'Signed by warehouse' },
     ] },
-  { shipmentNo: 'DHL-I-0005', scope: 'international', senderId: 2, receiverId: 8, sourceOrderNo: 'WH-0412', priority: 'B2C',
+  { shipmentNo: 'DHL-I-0005', scope: 'international', senderId: 2, receiverId: 8, sourceOrderNo: 'WH-9412', priority: 'B2C',
     dims: [30, 20, 15, 1.2], pickupIn: -20, etaIn: 30, lines: [['MUG-RED', 2]],
     steps: [
       { status: 'BOOKED', location: 'Vlissingen', hoursAgo: 26 },
@@ -67,17 +67,17 @@ const shipments: {
     ] },
 
   // ---- Local (Netherlands) ----
-  { shipmentNo: 'DHL-L-0001', scope: 'local', senderId: 2, receiverId: 4, sourceOrderNo: 'WH-0410', priority: 'B2C',
+  { shipmentNo: 'DHL-L-0001', scope: 'local', senderId: 2, receiverId: 4, sourceOrderNo: 'WH-9410', priority: 'B2C',
     dims: [30, 20, 10, 0.8], pickupIn: 3, etaIn: 27, lines: [['KEYCHAIN-NL', 3]],
     steps: [{ status: 'BOOKED', location: 'Vlissingen', hoursAgo: 1 }] },
-  { shipmentNo: 'DHL-L-0002', scope: 'local', senderId: 2, receiverId: 6, sourceOrderNo: 'WH-0405', priority: 'B2B',
+  { shipmentNo: 'DHL-L-0002', scope: 'local', senderId: 2, receiverId: 6, sourceOrderNo: 'WH-9405', priority: 'B2B',
     dims: [80, 60, 60, 45], pickupIn: -6, etaIn: 18, lines: [['MUG-RED', 48], ['POSTER-A2', 25]],
     steps: [
       { status: 'BOOKED', location: 'Vlissingen', hoursAgo: 10 },
       { status: 'PICKED_UP', location: 'Vlissingen', hoursAgo: 6 },
       { status: 'IN_TRANSIT', location: 'Sorting centre Goes', hoursAgo: 3 },
     ] },
-  { shipmentNo: 'DHL-L-0003', scope: 'local', senderId: 3, receiverId: 5, sourceOrderNo: 'PRZ-0028', priority: 'B2C',
+  { shipmentNo: 'DHL-L-0003', scope: 'local', senderId: 3, receiverId: 5, sourceOrderNo: 'PRZ-9028', priority: 'B2C',
     // ETA already passed: shows up as late (orange) on the status light
     dims: [40, 30, 5, 0.5], pickupIn: -20, etaIn: -2, lines: [['TSHIRT-PRINTED-L', 1]],
     steps: [
@@ -86,7 +86,7 @@ const shipments: {
       { status: 'IN_TRANSIT', location: 'Sorting centre Utrecht', hoursAgo: 8 },
       { status: 'OUT_FOR_DELIVERY', location: 'Utrecht', hoursAgo: 1 },
     ] },
-  { shipmentNo: 'DHL-L-0004', scope: 'local', senderId: 2, receiverId: 3, sourceOrderNo: 'WH-0399', priority: 'B2B',
+  { shipmentNo: 'DHL-L-0004', scope: 'local', senderId: 2, receiverId: 3, sourceOrderNo: 'WH-9399', priority: 'B2B',
     dims: [60, 40, 40, 12], pickupIn: -50, etaIn: -30, lines: [['TSHIRT-WHITE-M', 60]],
     steps: [
       { status: 'BOOKED', location: 'Vlissingen', hoursAgo: 55 },
@@ -95,7 +95,7 @@ const shipments: {
       { status: 'OUT_FOR_DELIVERY', location: 'Middelburg', hoursAgo: 34 },
       { status: 'DELIVERED', location: 'Middelburg', hoursAgo: 31 },
     ] },
-  { shipmentNo: 'DHL-L-0005', scope: 'local', senderId: 3, receiverId: 4, sourceOrderNo: 'PRZ-0030', priority: 'B2C',
+  { shipmentNo: 'DHL-L-0005', scope: 'local', senderId: 3, receiverId: 4, sourceOrderNo: 'PRZ-9030', priority: 'B2C',
     dims: [35, 25, 10, 0.9], pickupIn: -24, etaIn: 4, lines: [['MUG-PRINTED', 2]],
     steps: [
       { status: 'BOOKED', location: 'Middelburg', hoursAgo: 28 },
