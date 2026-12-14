@@ -1,6 +1,9 @@
 import { services, screens, tryCall, monitorToken } from './services.js';
 import { events } from './events.js';
 
+// Alerts someone dismissed in the control tower (kept until the control tower restarts)
+export const dismissed = new Set<string>();
+
 // Reads every service and links their records into journeys:
 //   Customer order: Webshop WEB-nnnn → Warehouse order (externalId) → DHL (WH-WEB-nnnn) → PrintZ order (externalRef) → DHL (PRZ-nnnn)
 //   Supplier order: Warehouse SUP-... → Novelty Goods order (same id) → DHL (same id) → Warehouse goods receipt
@@ -59,10 +62,18 @@ export async function buildOverview() {
   const warehouseOrders: any[] = whOrders?.data ?? [];
   const receipts: any[] = whReceipts?.data ?? [];
   const printzOrders: any[] = Array.isArray(przOrders) ? przOrders : [];
-  const shipments: any[] = Array.isArray(dhlShipments) ? dhlShipments : [];
   const supplierOrders: any[] = noveltyOrders?.data ?? [];
   const shipmentFor = (orderNo: string) => shipments.find((s) => s.sourceOrderNo === orderNo);
   const przNo = (id: number) => `PRZ-${String(id).padStart(4, '0')}`;
+  // Only shipments for our own orders. DHL's demo data also holds shipments for orders
+  // that exist nowhere else (e.g. other customers' SUP-01xx), which nobody here can act on.
+  const ours = new Set<string>([
+    ...printzOrders.map((o) => przNo(o.id)),
+    ...receipts.map((r) => r.reference).filter(Boolean),
+  ]);
+  const shipments: any[] = (Array.isArray(dhlShipments) ? dhlShipments : []).filter(
+    (s) => String(s.sourceOrderNo ?? '').startsWith('WH-') || ours.has(s.sourceOrderNo),
+  );
 
   // ---------- customer orders ----------
   const customerJourneys = webOrders
@@ -174,8 +185,8 @@ export async function buildOverview() {
     .sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime());
 
   // ---------- alerts ----------
-  const alerts: { service: string; text: string }[] = [];
-  for (const e of whExceptions?.data ?? []) alerts.push({ service: 'Warehouse', text: `${e.type}: ${e.description}` });
+  const alerts: { service: string; text: string; key?: string }[] = [];
+  for (const e of whExceptions?.data ?? []) alerts.push({ service: 'Warehouse', text: `${e.type}: ${e.description}`, key: `whx|${e.id}` });
   for (const i of Array.isArray(przIssues) ? przIssues : []) {
     if (i.isActive) alerts.push({ service: 'PrintZ', text: `${i.issueType?.name ?? 'Issue'} on order ${przNo(i.orderId)}${i.description ? `: ${i.description}` : ''}` });
   }
@@ -194,20 +205,29 @@ export async function buildOverview() {
   }
   if (webshopFeed?.openComplaints) alerts.push({ service: 'Webshop', text: `${webshopFeed.openComplaints} open complaint(s) or return(s)` });
 
+  for (const a of alerts) a.key ??= `${a.service}|${a.text}`;
+  const openAlerts = alerts.filter((a) => !dismissed.has(a.key!));
+  alerts.length = 0;
+  alerts.push(...openAlerts);
+
   // Stock per product over all locations, compared with its reorder level
   const products = await tryCall(`${services.warehouse}/warehouse/products`);
   const available = new Map<number, number>();
   for (const row of whInventory?.data ?? []) available.set(row.productId, (available.get(row.productId) ?? 0) + row.available);
-  const lowStock = (products?.data ?? [])
-    .filter((p: any) => p.reorderLevel > 0 && (available.get(p.id) ?? 0) <= p.reorderLevel)
-    .map((p: any) => ({ sku: p.sku, name: p.name, available: available.get(p.id) ?? 0, reorderLevel: p.reorderLevel }));
-
   // Stock per product: on hand, reserved, available, on its way from Novelty Goods
   const incoming = new Map<number, number>();
   for (const r of receipts) {
     if (r.status === 'RECEIVED') continue;
     for (const l of r.lines ?? []) incoming.set(l.productId, (incoming.get(l.productId) ?? 0) + Math.max(0, l.expectedQty - l.receivedQty));
   }
+  // Low stock is only a problem while nothing is on its way: once an order at Novelty Goods covers it,
+  // the product shows as "ordered" instead. Fully received stock above the reorder level is fine again.
+  const lowStock = (products?.data ?? [])
+    .filter((p: any) => p.reorderLevel > 0 && (available.get(p.id) ?? 0) <= p.reorderLevel)
+    .filter((p: any) => (available.get(p.id) ?? 0) + (incoming.get(p.id) ?? 0) <= p.reorderLevel)
+    .filter((p: any) => !dismissed.has(`low|${p.sku}`))
+    .map((p: any) => ({ sku: p.sku, name: p.name, available: available.get(p.id) ?? 0, reorderLevel: p.reorderLevel, key: `low|${p.sku}` }));
+
   const stock = (products?.data ?? [])
     .map((p: any) => {
       const rows = (whInventory?.data ?? []).filter((r: any) => r.productId === p.id);
@@ -223,10 +243,11 @@ export async function buildOverview() {
         incoming: incoming.get(p.id) ?? 0,
         reorderLevel: p.reorderLevel,
         locations: rows.filter((r: any) => r.quantity > 0).map((r: any) => `${r.location?.code ?? '?'}: ${r.quantity}`),
-        status: free <= 0 ? 'out' : free <= p.reorderLevel ? 'low' : 'ok',
+        status:
+          free > p.reorderLevel ? 'ok' : free + (incoming.get(p.id) ?? 0) > p.reorderLevel ? 'ordered' : free <= 0 ? 'out' : 'low',
       };
     })
-    .sort((a: any, b: any) => ['out', 'low', 'ok'].indexOf(a.status) - ['out', 'low', 'ok'].indexOf(b.status) || a.sku.localeCompare(b.sku));
+    .sort((a: any, b: any) => ['out', 'low', 'ordered', 'ok'].indexOf(a.status) - ['out', 'low', 'ordered', 'ok'].indexOf(b.status) || a.sku.localeCompare(b.sku));
 
   const counts = {
     customerOrders: webOrders.length,
@@ -262,19 +283,20 @@ export async function buildOverview() {
       })),
     };
   });
-  const problemsOf = (service: string) => alerts.filter((a) => a.service === service).map((a) => a.text);
-  const node = (key: string, isUp: boolean, problems: string[]) => ({
+  const problemsOf = (service: string) => alerts.filter((a) => a.service === service).map((a) => ({ text: a.text, key: a.key! }));
+  const node = (key: string, isUp: boolean, items: { text: string; key: string }[]) => ({
     key,
     up: isUp,
     // green = fine, red = running but has a problem, blue = unknown (service down or not answering)
-    state: !isUp ? 'unknown' : problems.length ? 'bad' : 'good',
-    problems: isUp ? problems : ['Not answering · status unknown'],
+    state: !isUp ? 'unknown' : items.length ? 'bad' : 'good',
+    problems: isUp ? items.map((i) => i.text) : ['Not answering · status unknown'],
+    keys: isUp ? items.map((i) => i.key) : [''],
   });
   const network = {
     nodes: [
-      node('customer', up('webshop'), webshopFeed?.openComplaints ? [`${webshopFeed.openComplaints} open complaint(s) or return(s)`] : []),
+      node('customer', up('webshop'), problemsOf('Webshop')),
       node('webshop', up('webshop'), []),
-      node('warehouse', up('warehouse'), [...problemsOf('Warehouse'), ...lowStock.map((p: any) => `Low stock: ${p.sku} (${p.available} left)`)]),
+      node('warehouse', up('warehouse'), [...problemsOf('Warehouse'), ...lowStock.map((p: any) => ({ text: `Low stock: ${p.sku} (${p.available} left)`, key: p.key }))]),
       node('printz', up('printz'), problemsOf('PrintZ')),
       node('novelty', up('novelty'), problemsOf('Novelty Goods')),
     ],

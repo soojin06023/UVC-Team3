@@ -154,6 +154,13 @@
   .badge.ok { background: var(--done-bg); color: var(--done); }
   .badge.low { background: var(--low-bg); color: var(--low); }
   .badge.out { background: var(--problem-bg); color: var(--problem); }
+  .badge.ordered { background: var(--active-bg); color: var(--active); }
+  .row { position: relative; }
+  .x { position: absolute; top: 6px; right: 8px; margin: 0; border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1; padding: 2px 4px; border-radius: 0; }
+  .x:hover { background: none; color: var(--ink); }
+  .row.has-x { padding-right: 30px; }
+  .focus li { position: relative; padding-right: 24px; }
+  .focus li .x { top: -2px; right: 0; }
   table.stock button { margin: 0; color: var(--active); }
   .modal { position: fixed; inset: 0; background: var(--overlay); display: flex; align-items: center; justify-content: center; z-index: 10; }
   .modal[hidden] { display: none; }
@@ -301,6 +308,10 @@ function matches(j) {
   return true;
 }
 
+function dismissBtn(key) {
+  return `<button class="x" data-dismiss="${esc(key)}" title="Dismiss" aria-label="Dismiss">×</button>`;
+}
+
 function renderFocus(d) {
   const box = $('focus');
   if (!view.node) { box.hidden = true; return; }
@@ -310,9 +321,9 @@ function renderFocus(d) {
   box.className = 'focus ' + node.state;
   box.hidden = false;
   box.innerHTML = `<div class="what"><b>${esc(n.name)} · ${node.state === 'good' ? 'operational' : node.state === 'unknown' ? 'status unknown' : node.problems.length + ' issue(s)'} · ${count} order(s) affected</b>
-    ${node.state === 'good' ? '' : `<ul>${node.problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`}</div>
+    ${node.state === 'good' ? '' : `<ul>${node.problems.map((p, i) => `<li>${esc(p)}${node.keys?.[i] ? dismissBtn(node.keys[i]) : ''}</li>`).join('')}</ul>`}</div>
     ${node.problems.some((p) => p.startsWith('Low stock')) ? '<button data-tab="stock">See stock</button>' : ''}
-    <button data-clearnode="1">Show all</button>`;
+    <button data-clearnode="1">Close</button>`;
 }
 
 function renderOrders(d) {
@@ -328,10 +339,10 @@ function renderOrders(d) {
 function renderStock(d) {
   const rows = d.stock.filter((p) => {
     if (view.query && !`${p.sku} ${p.name} ${p.locations.join(' ')}`.toLowerCase().includes(view.query)) return false;
-    if (view.filter === 'issue') return p.status !== 'ok';
+    if (view.filter === 'issue') return p.status === 'low' || p.status === 'out';
     return true;
   });
-  const label = { ok: 'In stock', low: 'Low', out: 'Out of stock' };
+  const label = { ok: 'In stock', low: 'Low', out: 'Out of stock', ordered: 'Ordered' };
   $('stock').innerHTML = rows.length
     ? rows.map((p) => `<tr>
         <td class="sku">${esc(p.sku)}<small>${esc(p.name)}</small></td>
@@ -339,14 +350,14 @@ function renderStock(d) {
         <td class="num">${p.onHand}</td><td class="num">${p.reserved}</td><td class="num"><b>${p.available}</b></td>
         <td class="num">${p.incoming ? '+' + p.incoming : '—'}</td><td class="num">${p.reorderLevel}</td>
         <td>${esc(p.locations.join(', ') || '—')}</td>
-        <td>${p.status !== 'ok' ? `<button data-reorder="${esc(p.sku)}"><span>Order 50</span></button>` : ''}</td></tr>`).join('')
+        <td>${p.status === 'low' || p.status === 'out' ? `<button data-reorder="${esc(p.sku)}"><span>Order 50</span></button>` : ''}</td></tr>`).join('')
     : '<tr><td colspan="9" class="empty">Nothing matches the search or filter.</td></tr>';
 }
 
 function renderTabs(d) {
   $('n-active').textContent = d.customerJourneys.filter((j) => !j.archived).length + d.supplierJourneys.filter((j) => !j.archived).length;
   $('n-archived').textContent = d.customerJourneys.filter((j) => j.archived).length + d.supplierJourneys.filter((j) => j.archived).length;
-  const short = d.stock.filter((p) => p.status !== 'ok').length;
+  const short = d.stock.filter((p) => p.status === 'low' || p.status === 'out').length;
   $('n-stock').textContent = short ? `${short} low` : 'OK';
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === view.tab));
   document.querySelectorAll('.filter').forEach((f) => f.classList.toggle('active', f.dataset.filter === view.filter));
@@ -520,10 +531,10 @@ function render(d) {
   renderTabs(d);
 
   $('alerts').innerHTML = d.alerts.length
-    ? d.alerts.map((a) => `<div class="row problem"><span class="tag">${esc(a.service)}</span>${esc(a.text)}</div>`).join('')
+    ? d.alerts.map((a) => `<div class="row problem has-x"><span class="tag">${esc(a.service)}</span>${esc(a.text)}${dismissBtn(a.key)}</div>`).join('')
     : '<div class="empty">No open problems.</div>';
   $('lowstock').innerHTML = d.lowStock.length
-    ? d.lowStock.map((p) => `<div class="row"><span class="tag">${esc(p.sku)}</span>${esc(p.available)} left (reorder at ${esc(p.reorderLevel)})
+    ? d.lowStock.map((p) => `<div class="row has-x">${dismissBtn(p.key)}<span class="tag">${esc(p.sku)}</span>${esc(p.available)} left (reorder at ${esc(p.reorderLevel)})
         <br><button data-reorder="${esc(p.sku)}"><span>Order 50 at Novelty Goods</span></button></div>`).join('')
     : '<div class="empty">Stock is fine.</div>';
   $('events').innerHTML = d.events.length
@@ -551,6 +562,11 @@ document.addEventListener('click', async (e) => {
   }
   const button = e.target.closest('button');
   if (!button || button.closest('#modal')) return;
+  if (button.dataset.dismiss) {
+    await fetch('/api/dismiss', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: button.dataset.dismiss }) });
+    await refresh();
+    return;
+  }
   if (button.dataset.clearnode) { view.node = null; if (lastData) renderTabs(lastData); return; }
   if (button.dataset.tab) { view.tab = button.dataset.tab; if (lastData) renderTabs(lastData); return; }
   if (button.dataset.filter) { view.filter = button.dataset.filter; if (lastData) renderTabs(lastData); return; }

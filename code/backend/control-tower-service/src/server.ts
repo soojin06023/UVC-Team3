@@ -3,10 +3,10 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildOverview } from './overview.js';
+import { buildOverview, dismissed } from './overview.js';
 import { addDhlEvent } from './events.js';
 import { runAction, reorder } from './actions.js';
-import { services, tryCall } from './services.js';
+import { services, tryCall, call } from './services.js';
 
 dotenv.config();
 
@@ -64,6 +64,27 @@ app.post('/api/actions/:action', async (req, res) => {
   } catch (error) {
     res.status(409).json({ ok: false, error: error instanceof Error ? error.message : String(error) });
   }
+});
+
+// Hide an alert or low-stock warning on the dashboard
+app.post('/api/dismiss', async (req, res) => {
+  const key = String(req.body?.key ?? '');
+  if (!key) {
+    res.status(400).json({ ok: false, error: 'key is required' });
+    return;
+  }
+  if (key.startsWith('whx|')) {
+    // A warehouse exception is resolved in the warehouse itself, so it is gone for everyone
+    try {
+      await call(`${services.warehouse}/warehouse/exceptions/${Number(key.slice(4))}/resolve`, { method: 'POST' });
+      res.json({ ok: true, message: 'Resolved in the warehouse' });
+    } catch (error) {
+      res.status(409).json({ ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+    return;
+  }
+  dismissed.add(key);
+  res.json({ ok: true, message: 'Dismissed' });
 });
 
 app.post('/api/reorder', async (req, res) => {
