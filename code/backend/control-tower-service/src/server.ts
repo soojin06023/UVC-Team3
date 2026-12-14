@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { buildOverview } from './overview.js';
 import { addDhlEvent } from './events.js';
 import { runAction, reorder } from './actions.js';
-import { services } from './services.js';
+import { services, tryCall } from './services.js';
 
 dotenv.config();
 
@@ -24,6 +24,32 @@ app.get('/health', (_req, res) => {
 // Everything on one screen: service health, customer and supplier journeys, alerts, events
 app.get('/api/overview', async (_req, res) => {
   res.json(await buildOverview());
+});
+
+// Customer card: account details from the webshop order feed, delivery address from the order's transport request
+app.get('/api/customers/:webOrderNo', async (req, res) => {
+  const feed = await tryCall(`${services.webshop}/status-feed`);
+  const orders: any[] = feed?.orders ?? [];
+  const order = orders.find((o) => o.webOrderNo === req.params.webOrderNo);
+  if (!order) {
+    res.status(404).json({ error: 'Order not found in the webshop' });
+    return;
+  }
+  const request = await tryCall(`${services.webshop}/orders/${encodeURIComponent(order.webOrderNo)}/transport-request`);
+  const mine = orders
+    .filter((o) => o.customer?.email === order.customer?.email)
+    .sort((a, b) => new Date(b.orderedAt).getTime() - new Date(a.orderedAt).getTime())
+    .map((o) => ({ webOrderNo: o.webOrderNo, status: o.status, orderedAt: o.orderedAt, totalCents: o.totalCents, lines: o.lines }));
+  res.json({
+    accountType: order.priority,
+    name: order.customer?.name,
+    companyName: order.customer?.companyName,
+    email: order.customer?.email,
+    phone: order.customer?.phone,
+    deliveryAddress: request?.receiver?.address ?? null,
+    country: request?.receiver?.country ?? null,
+    orders: mine,
+  });
 });
 
 // DHL pushes every shipment update here (CONTROL_TOWER_URL=http://<control tower>/events)

@@ -104,6 +104,48 @@
   .map .pill .bad { fill: var(--problem); }
   .map .pill .lost { fill: var(--unknown); }
   @media (prefers-reduced-motion: reduce) { .map .flow, .map .halo { animation: none; } }
+  .toolbar { display: flex; align-items: center; gap: 12px; margin: 22px 0 4px; flex-wrap: wrap; }
+  .tabs { display: flex; border: 1px solid var(--line); background: var(--card); }
+  .tab, .filter { margin: 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 13px; padding: 7px 14px; cursor: pointer; }
+  .tab + .tab { border-left: 1px solid var(--line); }
+  .tab b { font-weight: 600; color: var(--ink); margin-left: 4px; }
+  .tab.active { background: var(--ink); color: #fff; }
+  .tab.active b { color: #fff; }
+  .tab:hover:not(.active), .filter:hover:not(.active) { background: var(--bg); }
+  #search { flex: 1; min-width: 220px; font: inherit; padding: 7px 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  #search:focus { outline: 2px solid var(--active); outline-offset: -1px; }
+  .filters { display: flex; border: 1px solid var(--line); background: var(--card); }
+  .filter + .filter { border-left: 1px solid var(--line); }
+  .filter.active { background: var(--active-bg); color: var(--active); font-weight: 600; }
+  .custlink { background: none; border: 0; padding: 0; margin: 0; color: var(--active); font: inherit; font-size: 12px; cursor: pointer; text-align: left; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .custlink:hover { background: none; text-decoration: underline; }
+  .custlink:hover span { color: inherit; }
+  .journey .id small.mail { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  table.stock { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.stock th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  table.stock td { padding: 8px 12px; border-top: 1px solid var(--line); vertical-align: middle; }
+  table.stock .num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.stock td.sku { font-weight: 600; } table.stock td.sku small { display: block; font-weight: 400; color: var(--muted); }
+  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; }
+  .badge.ok { background: var(--done-bg); color: var(--done); }
+  .badge.low { background: #fdf2dc; color: #a15c00; }
+  .badge.out { background: var(--problem-bg); color: var(--problem); }
+  table.stock button { margin: 0; color: var(--active); }
+  .modal { position: fixed; inset: 0; background: rgba(20, 26, 38, .45); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  .modal[hidden] { display: none; }
+  .dialog table td, .dialog table th { padding-right: 12px; white-space: nowrap; }
+  .dialog table td:nth-child(4) { white-space: normal; }
+  .dialog { width: min(620px, 94vw); max-height: 86vh; overflow: auto; padding: 22px 24px; position: relative; border-radius: 0; }
+  .dialog .close { position: absolute; top: 10px; right: 12px; border: 0; font-size: 22px; line-height: 1; color: var(--muted); background: none; margin: 0; }
+  .dialog .close:hover { background: none; color: var(--ink); }
+  .dialog h3 { margin: 0 0 2px; font-size: 18px; }
+  .dialog .kind { color: var(--muted); margin-bottom: 14px; }
+  .dialog dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; margin: 0 0 16px; }
+  .dialog dt { color: var(--muted); }
+  .dialog dd { margin: 0; }
+  .dialog table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .dialog td, .dialog th { padding: 6px 0; border-top: 1px solid var(--line); text-align: left; }
+  .dialog th { font-size: 11px; text-transform: uppercase; color: var(--muted); font-weight: 600; border-top: 0; }
   @media (max-width: 1100px) { main { grid-template-columns: 1fr; } .services { grid-template-columns: repeat(4, 1fr); } }
 </style>
 </head>
@@ -128,12 +170,37 @@
     <div class="services" id="services"></div>
     <div class="kpis" id="kpis"></div>
 
-    <h2>Customer orders · Webshop → Warehouse → DHL → PrintZ → DHL → customer</h2>
-    <div class="legend"><span><i style="background:var(--done-bg);border:1px solid var(--done)"></i>done</span><span><i style="background:var(--active-bg);border:1px solid var(--active)"></i>in progress</span><span><i style="background:var(--problem-bg);border:1px solid var(--problem)"></i>problem</span><span><i style="background:var(--wait-bg);border:1px solid var(--wait)"></i>not there yet</span></div>
-    <div class="card" id="customer"></div>
+    <div class="toolbar">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="active">Active orders <b id="n-active"></b></button>
+        <button class="tab" data-tab="archived">Archived <b id="n-archived"></b></button>
+        <button class="tab" data-tab="stock">Stock <b id="n-stock"></b></button>
+      </div>
+      <input id="search" type="search" placeholder="Search order, customer, email, SKU, shipment…" autocomplete="off">
+      <div class="filters" id="filters">
+        <button class="filter active" data-filter="all">All</button>
+        <button class="filter" data-filter="B2B">B2B</button>
+        <button class="filter" data-filter="B2C">B2C</button>
+        <button class="filter" data-filter="issue">Issues</button>
+      </div>
+    </div>
 
-    <h2>Supplier orders · Warehouse → Novelty Goods (HK) → DHL → goods-in</h2>
-    <div class="card" id="supplier"></div>
+    <div id="orders-view">
+      <h2>Customer orders · Webshop → Warehouse → DHL → PrintZ → DHL → customer</h2>
+      <div class="legend"><span><i style="background:var(--done-bg);border:1px solid var(--done)"></i>done</span><span><i style="background:var(--active-bg);border:1px solid var(--active)"></i>in progress</span><span><i style="background:var(--problem-bg);border:1px solid var(--problem)"></i>problem</span><span><i style="background:var(--wait-bg);border:1px solid var(--wait)"></i>not there yet</span></div>
+      <div class="card" id="customer"></div>
+
+      <h2>Supplier orders · Warehouse → Novelty Goods (HK) → DHL → goods-in</h2>
+      <div class="card" id="supplier"></div>
+    </div>
+
+    <div id="stock-view" hidden>
+      <h2>Stock · warehouse Middelburg</h2>
+      <div class="card"><table class="stock">
+        <thead><tr><th>Product</th><th>Status</th><th class="num">On hand</th><th class="num">Reserved</th><th class="num">Available</th><th class="num">Incoming</th><th class="num">Reorder at</th><th>Locations</th><th></th></tr></thead>
+        <tbody id="stock"></tbody>
+      </table></div>
+    </div>
   </section>
 
   <aside class="side">
@@ -145,6 +212,10 @@
     <div class="card events" id="events"></div>
   </aside>
 </main>
+<div id="modal" class="modal" hidden><div class="dialog card" role="dialog" aria-modal="true" aria-labelledby="m-title">
+  <button class="close" data-close aria-label="Close">×</button>
+  <div id="modal-body"></div>
+</div></div>
 <div id="toast"></div>
 
 <script>
@@ -168,9 +239,98 @@ function stage(s) {
 
 function journeys(list, emptyText, sub) {
   if (!list.length) return `<div class="empty">${emptyText}</div>`;
-  return list.map((j) => `<div class="journey" style="grid-template-columns: 110px repeat(${j.stages.length}, minmax(0, 1fr))"><div class="id">${esc(j.id)}<small>${esc(sub(j))}</small></div>${j.stages.map(stage).join('')}</div>`).join('');
+  return list.map((j) => `<div class="journey" style="grid-template-columns: 130px repeat(${j.stages.length}, minmax(0, 1fr))"><div class="id">${esc(j.id)}${sub(j)}</div>${j.stages.map(stage).join('')}</div>`).join('');
 }
 
+function customerSub(j) {
+  const c = j.customer ?? {};
+  const name = c.companyName ?? c.name ?? 'Customer';
+  return `<small>${esc(j.priority)} · ${esc(new Date(j.orderedAt).toLocaleDateString())}</small>
+    <button class="custlink" data-customer="${esc(j.id)}" title="Show account">${esc(name)}</button>
+    ${c.email ? `<small class="mail">${esc(c.email)}</small>` : ''}`;
+}
+
+// ---------- tabs, search, filters ----------
+const view = { tab: 'active', filter: 'all', query: '' };
+let lastData = null;
+
+function matches(j) {
+  if (view.query && !j.search.includes(view.query)) return false;
+  if (view.filter === 'issue') return j.issue;
+  if (view.filter === 'B2B' || view.filter === 'B2C') return j.priority === view.filter;
+  return true;
+}
+
+function renderOrders(d) {
+  const archived = view.tab === 'archived';
+  const cust = d.customerJourneys.filter((j) => j.archived === archived && matches(j));
+  const sup = d.supplierJourneys.filter((j) => j.archived === archived && (view.filter === 'B2B' || view.filter === 'B2C' ? false : matches(j)));
+  const none = view.query || view.filter !== 'all' ? 'Nothing matches the search or filter.' : null;
+  $('customer').innerHTML = journeys(cust, none ?? (archived ? 'No finished customer orders yet.' : 'No open customer orders. Place one in the webshop.'), customerSub);
+  $('supplier').innerHTML = journeys(sup, none ?? (archived ? 'No finished supplier orders yet.' : d.noveltyVisible ? 'No open supplier orders. Use “Order 50” under Low stock or in the Stock tab.' : 'Novelty Goods is not reachable (or login failed).'), () => '');
+}
+
+function renderStock(d) {
+  const rows = d.stock.filter((p) => {
+    if (view.query && !`${p.sku} ${p.name} ${p.locations.join(' ')}`.toLowerCase().includes(view.query)) return false;
+    if (view.filter === 'issue') return p.status !== 'ok';
+    return true;
+  });
+  const label = { ok: 'In stock', low: 'Low', out: 'Out of stock' };
+  $('stock').innerHTML = rows.length
+    ? rows.map((p) => `<tr>
+        <td class="sku">${esc(p.sku)}<small>${esc(p.name)}</small></td>
+        <td><span class="badge ${p.status}">${label[p.status]}</span></td>
+        <td class="num">${p.onHand}</td><td class="num">${p.reserved}</td><td class="num"><b>${p.available}</b></td>
+        <td class="num">${p.incoming ? '+' + p.incoming : '—'}</td><td class="num">${p.reorderLevel}</td>
+        <td>${esc(p.locations.join(', ') || '—')}</td>
+        <td>${p.status !== 'ok' ? `<button data-reorder="${esc(p.sku)}"><span>Order 50</span></button>` : ''}</td></tr>`).join('')
+    : '<tr><td colspan="9" class="empty">Nothing matches the search or filter.</td></tr>';
+}
+
+function renderTabs(d) {
+  $('n-active').textContent = d.customerJourneys.filter((j) => !j.archived).length + d.supplierJourneys.filter((j) => !j.archived).length;
+  $('n-archived').textContent = d.customerJourneys.filter((j) => j.archived).length + d.supplierJourneys.filter((j) => j.archived).length;
+  const short = d.stock.filter((p) => p.status !== 'ok').length;
+  $('n-stock').textContent = short ? `${short} low` : 'OK';
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === view.tab));
+  document.querySelectorAll('.filter').forEach((f) => f.classList.toggle('active', f.dataset.filter === view.filter));
+  $('orders-view').hidden = view.tab === 'stock';
+  $('stock-view').hidden = view.tab !== 'stock';
+  if (view.tab === 'stock') renderStock(d); else renderOrders(d);
+}
+
+$('search').addEventListener('input', (e) => { view.query = e.target.value.trim().toLowerCase(); if (lastData) renderTabs(lastData); });
+
+// ---------- customer card ----------
+async function openCustomer(webOrderNo) {
+  $('modal-body').innerHTML = '<div class="empty">Loading…</div>';
+  $('modal').hidden = false;
+  try {
+    const res = await fetch('/api/customers/' + encodeURIComponent(webOrderNo));
+    const c = await res.json();
+    if (!res.ok) throw new Error(c.error);
+    const euro = (cents) => cents == null ? '' : '€ ' + (cents / 100).toFixed(2).replace('.', ',');
+    $('modal-body').innerHTML = `
+      <h3 id="m-title">${esc(c.companyName ?? c.name)}</h3>
+      <div class="kind">${c.accountType === 'B2B' ? 'Business customer (B2B, priority)' : 'Consumer (B2C)'}</div>
+      <dl>
+        ${c.companyName ? `<dt>Contact</dt><dd>${esc(c.name)}</dd>` : ''}
+        <dt>Email</dt><dd><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></dd>
+        <dt>Phone</dt><dd>${esc(c.phone ?? '—')}</dd>
+        <dt>Delivery address</dt><dd>${esc(c.deliveryAddress ?? '—')}${c.country ? ' · ' + esc(c.country) : ''}</dd>
+        <dt>Orders</dt><dd>${c.orders.length}</dd>
+      </dl>
+      <table><thead><tr><th>Order</th><th>Date</th><th>Status</th><th>Items</th><th>Total</th></tr></thead><tbody>
+        ${c.orders.map((o) => `<tr><td>${esc(o.webOrderNo)}</td><td>${esc(new Date(o.orderedAt).toLocaleDateString())}</td><td>${esc(label(o.status))}</td>
+          <td>${esc((o.lines ?? []).map((l) => l.quantity + '× ' + l.sku).join(', '))}</td><td>${euro(o.totalCents)}</td></tr>`).join('')}
+      </tbody></table>`;
+  } catch (err) {
+    $('modal-body').innerHTML = `<div class="empty">Could not load the account: ${esc(err.message)}</div>`;
+  }
+}
+$('modal').addEventListener('click', (e) => { if (e.target === $('modal') || e.target.closest('[data-close]')) $('modal').hidden = true; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('modal').hidden = true; });
 
 // ---------- supply chain map ----------
 // Stops are the services; every active DHL shipment is one line on its route.
@@ -301,8 +461,8 @@ function render(d) {
     [c.shipmentsMoving, 'DHL shipments moving'], [c.supplierOrdersOpen, 'supplier orders open'], [c.alerts, 'alerts'],
   ].map(([v, l]) => `<div class="card kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
 
-  $('customer').innerHTML = journeys(d.customerJourneys, 'No customer orders. Place one in the webshop.', (j) => `${j.priority} · ${new Date(j.orderedAt).toLocaleDateString()}`);
-  $('supplier').innerHTML = journeys(d.supplierJourneys, d.noveltyVisible ? 'No supplier orders. Use “Order 50” under Low stock.' : 'Novelty Goods is not reachable (or login failed).', () => '');
+  lastData = d;
+  renderTabs(d);
 
   $('alerts').innerHTML = d.alerts.length
     ? d.alerts.map((a) => `<div class="row problem"><span class="tag">${esc(a.service)}</span>${esc(a.text)}</div>`).join('')
@@ -327,7 +487,10 @@ async function refresh() {
 
 document.addEventListener('click', async (e) => {
   const button = e.target.closest('button');
-  if (!button) return;
+  if (!button || button.closest('#modal')) return;
+  if (button.dataset.tab) { view.tab = button.dataset.tab; if (lastData) renderTabs(lastData); return; }
+  if (button.dataset.filter) { view.filter = button.dataset.filter; if (lastData) renderTabs(lastData); return; }
+  if (button.dataset.customer) { openCustomer(button.dataset.customer); return; }
   button.disabled = true;
   try {
     const res = button.dataset.reorder

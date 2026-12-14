@@ -103,7 +103,21 @@ export async function buildOverview() {
           : waiting('PrintZ', 'Arrives when DHL delivers the blanks'),
         prz ? { ...dhlStage(dhl), service: 'DHL → customer' } : waiting('DHL → customer', 'Booked when PrintZ ships'),
       ];
-      return { id: order.webOrderNo, priority: order.priority, orderedAt: order.orderedAt, stages };
+      const archived = ['COMPLETED', 'DELIVERED', 'CANCELLED'].includes(order.status);
+      const search = [
+        order.webOrderNo, order.status, order.priority, order.customer?.name, order.customer?.companyName, order.customer?.email,
+        ...(order.lines ?? []).map((l: any) => l.sku), ...stages.map((st) => st.ref ?? ''),
+      ].join(' ').toLowerCase();
+      return {
+        id: order.webOrderNo,
+        priority: order.priority,
+        orderedAt: order.orderedAt,
+        customer: { ...order.customer, accountType: order.priority },
+        archived,
+        issue: stages.some((st) => st.state === 'problem'),
+        search,
+        stages,
+      };
     });
 
   // ---------- supplier orders ----------
@@ -151,7 +165,11 @@ export async function buildOverview() {
             }
           : waiting('Goods-in', '—'),
       ];
-      return { id, createdAt: ng?.createdAt ?? receipt?.createdAt, stages };
+      const archived = receipt ? receipt.status === 'RECEIVED' : ng?.status === 'HANDED_OVER_TO_DHL' && dhl?.status === 'DELIVERED';
+      const search = [id, ng?.status, receipt?.status, dhl?.shipmentNo, ...(receipt?.lines ?? []).map((l: any) => l.product?.sku), ...(ng?.lines ?? []).map((l: any) => l.sku)]
+        .join(' ')
+        .toLowerCase();
+      return { id, createdAt: ng?.createdAt ?? receipt?.createdAt, archived, issue: stages.some((st) => st.state === 'problem'), search, stages };
     })
     .sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime());
 
@@ -176,6 +194,32 @@ export async function buildOverview() {
   const lowStock = (products?.data ?? [])
     .filter((p: any) => p.reorderLevel > 0 && (available.get(p.id) ?? 0) <= p.reorderLevel)
     .map((p: any) => ({ sku: p.sku, name: p.name, available: available.get(p.id) ?? 0, reorderLevel: p.reorderLevel }));
+
+  // Stock per product: on hand, reserved, available, on its way from Novelty Goods
+  const incoming = new Map<number, number>();
+  for (const r of receipts) {
+    if (r.status === 'RECEIVED') continue;
+    for (const l of r.lines ?? []) incoming.set(l.productId, (incoming.get(l.productId) ?? 0) + Math.max(0, l.expectedQty - l.receivedQty));
+  }
+  const stock = (products?.data ?? [])
+    .map((p: any) => {
+      const rows = (whInventory?.data ?? []).filter((r: any) => r.productId === p.id);
+      const onHand = rows.reduce((n: number, r: any) => n + r.quantity, 0);
+      const reserved = rows.reduce((n: number, r: any) => n + r.reserved, 0);
+      const free = onHand - reserved;
+      return {
+        sku: p.sku,
+        name: p.name,
+        onHand,
+        reserved,
+        available: free,
+        incoming: incoming.get(p.id) ?? 0,
+        reorderLevel: p.reorderLevel,
+        locations: rows.filter((r: any) => r.quantity > 0).map((r: any) => `${r.location?.code ?? '?'}: ${r.quantity}`),
+        status: free <= 0 ? 'out' : free <= p.reorderLevel ? 'low' : 'ok',
+      };
+    })
+    .sort((a: any, b: any) => ['out', 'low', 'ok'].indexOf(a.status) - ['out', 'low', 'ok'].indexOf(b.status) || a.sku.localeCompare(b.sku));
 
   const counts = {
     customerOrders: webOrders.length,
@@ -238,6 +282,7 @@ export async function buildOverview() {
     counts,
     customerJourneys,
     supplierJourneys,
+    stock,
     alerts,
     lowStock,
     events: events.slice(0, 40),
