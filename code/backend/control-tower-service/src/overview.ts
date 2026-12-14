@@ -226,7 +226,7 @@ export async function buildOverview() {
     openCustomerOrders: webOrders.filter((o) => !['COMPLETED', 'CANCELLED'].includes(o.status)).length,
     inPrinting: printzOrders.filter((o) => ['Received', 'In production'].includes(o.status?.name)).length,
     shipmentsMoving: shipments.filter((s) => !['DELIVERED', 'RETURNED'].includes(s.status)).length,
-    supplierOrdersOpen: supplierOrders.filter((o) => o.status !== 'HANDED_OVER_TO_DHL').length,
+    supplierOrdersOpen: supplierJourneys.filter((j: any) => !j.archived).length,
     alerts: alerts.length,
   };
 

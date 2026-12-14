@@ -4,12 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gifts4U Control Tower</title>
+<script>document.documentElement.dataset.theme = localStorage.getItem('ct-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
 <style>
   :root {
     --bg: #f5f6f8; --card: #fff; --ink: #1d2433; --muted: #6b7385; --line: #e3e6ec;
     --done: #1f8a5b; --done-bg: #e5f4ec; --active: #2563c9; --active-bg: #e7effc;
     --problem: #c2361f; --problem-bg: #fbe9e6; --wait: #9aa1b0; --wait-bg: #f1f2f5; --unknown: #2f6fdb;
+    --unknown-bg: #e8effc; --on-ink: #fff; --route-empty: #cfd4dc; --guide: #b9bfca; --grid: #e6e9ef;
+    --low: #a15c00; --low-bg: #fdf2dc; --overlay: rgba(20, 26, 38, .45);
+    color-scheme: light;
   }
+  :root[data-theme="dark"] {
+    --bg: #0f131a; --card: #171c25; --ink: #e6e9ef; --muted: #8d95a5; --line: #262d39;
+    --done: #3fbf86; --done-bg: #12291f; --active: #6aa2ff; --active-bg: #152238;
+    --problem: #f0705a; --problem-bg: #331915; --wait: #6c7486; --wait-bg: #1d232d; --unknown: #6aa2ff;
+    --unknown-bg: #152238; --on-ink: #0f131a; --route-empty: #3a4250; --guide: #4a5262; --grid: #1f2530;
+    --low: #f0b44c; --low-bg: #2e2412; --overlay: rgba(0, 0, 0, .6);
+    color-scheme: dark;
+  }
+  .theme { margin: 0 0 0 12px; align-self: center; width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); color: var(--muted); border-radius: 0; }
+  .theme:hover { color: var(--ink); border-color: var(--muted); background: var(--card); }
+  .theme svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .map g[data-node] { cursor: pointer; }
+  .map g[data-node]:hover .tile { stroke-width: 3.5; }
+  .focus { border: 1px solid var(--problem); background: var(--problem-bg); padding: 10px 14px; margin: 10px 0 0; display: flex; gap: 14px; align-items: flex-start; }
+  .focus.unknown { border-color: var(--unknown); background: var(--unknown-bg); }
+  .focus.good { border-color: var(--done); background: var(--done-bg); }
+  .focus .what { flex: 1; }
+  .focus b { display: block; margin-bottom: 4px; }
+  .focus ul { margin: 0; padding-left: 18px; font-size: 13px; }
+  .focus button { margin: 0; border-radius: 0; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
   header { display: flex; align-items: baseline; gap: 16px; padding: 18px 28px; background: var(--card); border-bottom: 1px solid var(--line); }
@@ -44,9 +68,9 @@
   .stage.problem { background: var(--problem-bg); color: var(--problem); }
   .stage.waiting { background: var(--wait-bg); color: var(--wait); }
   .stage + .stage::before { content: "›"; position: absolute; left: -8px; top: 50%; transform: translate(-50%, -50%); color: var(--muted); font-size: 16px; }
-  button { font: inherit; font-size: 12px; border: 1px solid currentColor; background: #fff; color: inherit; border-radius: 6px; padding: 2px 8px; margin-top: 5px; cursor: pointer; }
+  button { font: inherit; font-size: 12px; border: 1px solid currentColor; background: var(--card); color: inherit; border-radius: 6px; padding: 2px 8px; margin-top: 5px; cursor: pointer; }
   button:hover { background: currentColor; }
-  button:hover span { color: #fff; }
+  button:hover span { color: var(--on-ink); }
   button:disabled { opacity: .5; cursor: wait; }
   .empty { padding: 14px; color: var(--muted); }
   .side .card { padding: 4px 0; }
@@ -57,7 +81,7 @@
   .row.done .tag { color: var(--done); }
   .row time { color: var(--muted); font-size: 11px; float: right; }
   .events { max-height: 420px; overflow: auto; }
-  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 9px 16px; border-radius: 8px; display: none; max-width: 80vw; }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--on-ink); padding: 9px 16px; border-radius: 8px; display: none; max-width: 80vw; }
   .legend { display: flex; gap: 12px; color: var(--muted); font-size: 12px; margin: -4px 0 8px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
   .map { padding: 0; overflow: hidden; }
@@ -69,7 +93,7 @@
   .legend2 i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
   .legend2 i.line { width: 18px; height: 3px; border-radius: 2px; }
   .map svg { width: 100%; height: auto; display: block; }
-  .map .tile { fill: #fff; stroke-width: 2.5; transition: stroke .4s; }
+  .map .tile { fill: var(--card); stroke-width: 2.5; transition: stroke .4s; }
   .map .good .tile { stroke: var(--done); }
   .map .bad .tile { stroke: var(--problem); }
   .map .unknown .tile { stroke: var(--unknown); }
@@ -87,18 +111,18 @@
   .map .chip text { font-size: 11px; font-weight: 600; }
   .map .good .chip rect { fill: var(--done-bg); } .map .good .chip text { fill: var(--done); }
   .map .bad .chip rect { fill: var(--problem-bg); } .map .bad .chip text { fill: var(--problem); }
-  .map .unknown .chip rect { fill: #e8effc; } .map .unknown .chip text { fill: var(--unknown); }
+  .map .unknown .chip rect { fill: var(--unknown-bg); } .map .unknown .chip text { fill: var(--unknown); }
   .map .route { fill: none; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
   .map .route.ok { stroke: var(--done); }
   .map .route.problem { stroke: var(--problem); }
   .map .route.unknown { stroke: var(--unknown); }
-  .map .route.empty { stroke: #cfd4dc; stroke-dasharray: 2 7; }
+  .map .route.empty { stroke: var(--route-empty); stroke-dasharray: 2 7; }
   .map .route.nodata { stroke: var(--unknown); stroke-dasharray: 2 7; opacity: .7; }
-  .map .flow { fill: none; stroke: #fff; stroke-width: 2.25; stroke-linecap: round; stroke-dasharray: 1 22; opacity: .9; animation: flow 1.6s linear infinite; }
+  .map .flow { fill: none; stroke: var(--card); stroke-width: 2.25; stroke-linecap: round; stroke-dasharray: 1 22; opacity: .9; animation: flow 1.6s linear infinite; }
   @keyframes flow { to { stroke-dashoffset: -23; } }
-  .map .info { fill: none; stroke: #b9bfca; stroke-width: 1.5; stroke-dasharray: 2 5; }
+  .map .info { fill: none; stroke: var(--guide); stroke-width: 1.5; stroke-dasharray: 2 5; }
   .map .info-label { font-size: 10.5px; fill: var(--muted); text-anchor: middle; }
-  .map .pill rect { fill: #fff; stroke: var(--line); }
+  .map .pill rect { fill: var(--card); stroke: var(--line); }
   .map .pill text { font-size: 11.5px; fill: var(--ink); font-weight: 600; }
   .map .pill .sub { font-weight: 500; fill: var(--muted); }
   .map .pill .bad { fill: var(--problem); }
@@ -109,8 +133,8 @@
   .tab, .filter { margin: 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 13px; padding: 7px 14px; cursor: pointer; }
   .tab + .tab { border-left: 1px solid var(--line); }
   .tab b { font-weight: 600; color: var(--ink); margin-left: 4px; }
-  .tab.active { background: var(--ink); color: #fff; }
-  .tab.active b { color: #fff; }
+  .tab.active { background: var(--ink); color: var(--on-ink); }
+  .tab.active b { color: var(--on-ink); }
   .tab:hover:not(.active), .filter:hover:not(.active) { background: var(--bg); }
   #search { flex: 1; min-width: 220px; font: inherit; padding: 7px 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
   #search:focus { outline: 2px solid var(--active); outline-offset: -1px; }
@@ -128,10 +152,10 @@
   table.stock td.sku { font-weight: 600; } table.stock td.sku small { display: block; font-weight: 400; color: var(--muted); }
   .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; }
   .badge.ok { background: var(--done-bg); color: var(--done); }
-  .badge.low { background: #fdf2dc; color: #a15c00; }
+  .badge.low { background: var(--low-bg); color: var(--low); }
   .badge.out { background: var(--problem-bg); color: var(--problem); }
   table.stock button { margin: 0; color: var(--active); }
-  .modal { position: fixed; inset: 0; background: rgba(20, 26, 38, .45); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  .modal { position: fixed; inset: 0; background: var(--overlay); display: flex; align-items: center; justify-content: center; z-index: 10; }
   .modal[hidden] { display: none; }
   .dialog table td, .dialog table th { padding-right: 12px; white-space: nowrap; }
   .dialog table td:nth-child(4) { white-space: normal; }
@@ -154,6 +178,7 @@
   <h1>Gifts4U Control Tower</h1>
   <span class="sub">Every order across the webshop, warehouse, PrintZ, Novelty Goods and DHL</span>
   <span class="updated" id="updated">Loading…</span>
+  <button id="theme" class="theme" type="button" title="Switch light / dark mode" aria-label="Switch light / dark mode"></button>
 </header>
 <main>
   <section>
@@ -185,6 +210,7 @@
       </div>
     </div>
 
+    <div id="focus" class="focus" hidden></div>
     <div id="orders-view">
       <h2>Customer orders · Webshop → Warehouse → DHL → PrintZ → DHL → customer</h2>
       <div class="legend"><span><i style="background:var(--done-bg);border:1px solid var(--done)"></i>done</span><span><i style="background:var(--active-bg);border:1px solid var(--active)"></i>in progress</span><span><i style="background:var(--problem-bg);border:1px solid var(--problem)"></i>problem</span><span><i style="background:var(--wait-bg);border:1px solid var(--wait)"></i>not there yet</span></div>
@@ -251,21 +277,50 @@ function customerSub(j) {
 }
 
 // ---------- tabs, search, filters ----------
-const view = { tab: 'active', filter: 'all', query: '' };
+const view = { tab: 'active', filter: 'all', query: '', node: null };
 let lastData = null;
 
+// Which journey stages belong to a map icon
+const NODE_STAGES = {
+  customer: ['DHL → customer'], webshop: ['Webshop'], warehouse: ['Warehouse', 'Goods-in'],
+  printz: ['PrintZ', 'DHL → PrintZ'], novelty: ['Novelty Goods', 'DHL'],
+};
+function matchesNode(j) {
+  const names = NODE_STAGES[view.node] ?? [];
+  if (j.stages.some((st) => names.includes(st.service) && st.state === 'problem')) return true;
+  // an order named in one of the icon's problems, e.g. a warehouse exception on WEB-1043
+  const node = lastData?.network?.nodes.find((n) => n.key === nodeKey(view.node));
+  return !!node?.problems.some((p) => p.includes(j.id));
+}
+function nodeKey(k) { return k; }
 function matches(j) {
+  if (view.node && !matchesNode(j)) return false;
   if (view.query && !j.search.includes(view.query)) return false;
   if (view.filter === 'issue') return j.issue;
   if (view.filter === 'B2B' || view.filter === 'B2C') return j.priority === view.filter;
   return true;
 }
 
+function renderFocus(d) {
+  const box = $('focus');
+  if (!view.node) { box.hidden = true; return; }
+  const n = NODES[view.node];
+  const node = d.network?.nodes.find((x) => x.key === nodeKey(view.node)) ?? { state: 'unknown', problems: ['No data'] };
+  const count = [...d.customerJourneys, ...d.supplierJourneys].filter((j) => !j.archived && matchesNode(j)).length;
+  box.className = 'focus ' + node.state;
+  box.hidden = false;
+  box.innerHTML = `<div class="what"><b>${esc(n.name)} · ${node.state === 'good' ? 'operational' : node.state === 'unknown' ? 'status unknown' : node.problems.length + ' issue(s)'} · ${count} order(s) affected</b>
+    ${node.state === 'good' ? '' : `<ul>${node.problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`}</div>
+    ${node.problems.some((p) => p.startsWith('Low stock')) ? '<button data-tab="stock">See stock</button>' : ''}
+    <button data-clearnode="1">Show all</button>`;
+}
+
 function renderOrders(d) {
+  renderFocus(d);
   const archived = view.tab === 'archived';
   const cust = d.customerJourneys.filter((j) => j.archived === archived && matches(j));
   const sup = d.supplierJourneys.filter((j) => j.archived === archived && (view.filter === 'B2B' || view.filter === 'B2C' ? false : matches(j)));
-  const none = view.query || view.filter !== 'all' ? 'Nothing matches the search or filter.' : null;
+  const none = view.node && !view.query && view.filter === 'all' ? `No ${NODES[view.node].name} problems on these orders.` : view.query || view.filter !== 'all' || view.node ? 'Nothing matches the search or filter.' : null;
   $('customer').innerHTML = journeys(cust, none ?? (archived ? 'No finished customer orders yet.' : 'No open customer orders. Place one in the webshop.'), customerSub);
   $('supplier').innerHTML = journeys(sup, none ?? (archived ? 'No finished supplier orders yet.' : d.noveltyVisible ? 'No open supplier orders. Use “Order 50” under Low stock or in the Stock tab.' : 'Novelty Goods is not reachable (or login failed).'), () => '');
 }
@@ -297,7 +352,7 @@ function renderTabs(d) {
   document.querySelectorAll('.filter').forEach((f) => f.classList.toggle('active', f.dataset.filter === view.filter));
   $('orders-view').hidden = view.tab === 'stock';
   $('stock-view').hidden = view.tab !== 'stock';
-  if (view.tab === 'stock') renderStock(d); else renderOrders(d);
+  if (view.tab === 'stock') { $('focus').hidden = true; renderStock(d); } else renderOrders(d);
 }
 
 $('search').addEventListener('input', (e) => { view.query = e.target.value.trim().toLowerCase(); if (lastData) renderTabs(lastData); });
@@ -429,7 +484,7 @@ function renderMap(network) {
   const nodeSvg = Object.entries(NODES).map(([key, n]) => {
     const node = nodes[key] ?? { state: 'unknown', problems: ['No data'] };
     const tip = `${n.name}\n${node.state === 'good' ? 'Operational' : node.problems.join('\n')}`;
-    return `<g class="${node.state}" transform="translate(${n.x},${n.y})"><title>${esc(tip)}</title>
+    return `<g class="${node.state}" data-node="${key}" transform="translate(${n.x},${n.y})"><title>${esc(tip)}</title>
       <rect class="halo" x="${-H}" y="${-H}" width="${TILE}" height="${TILE}"/>
       <rect class="tile" x="${-H}" y="${-H}" width="${TILE}" height="${TILE}"/>
       <g class="glyph" transform="translate(-15,-15) scale(1.25)">${GLYPHS[key]}</g>
@@ -438,9 +493,9 @@ function renderMap(network) {
       <g transform="translate(0,${H + 45})">${statusChip(node)}</g></g>`;
   }).join('');
   $('map').innerHTML = `<defs>
-      <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#b9bfca"/></marker>
+      <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" style="fill: var(--guide)"/></marker>
       <filter id="lift" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#1d2433" flood-opacity=".18"/></filter>
-      <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#e6e9ef"/></pattern>
+      <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" style="fill: var(--grid)"/></pattern>
     </defs>
     <rect y="0" width="1000" height="560" fill="url(#dots)"/>
     ${network.routes.map((r) => routeLines(r, network.dhlUp)).join('')}${info}${nodeSvg}${network.routes.map((r) => routeLabel(r, network.dhlUp)).join('')}`;
@@ -486,8 +541,17 @@ async function refresh() {
 }
 
 document.addEventListener('click', async (e) => {
+  const icon = e.target.closest('g[data-node]');
+  if (icon) {
+    view.node = view.node === icon.dataset.node ? null : icon.dataset.node;
+    view.tab = 'active';
+    if (lastData) renderTabs(lastData);
+    $('focus').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
   const button = e.target.closest('button');
   if (!button || button.closest('#modal')) return;
+  if (button.dataset.clearnode) { view.node = null; if (lastData) renderTabs(lastData); return; }
   if (button.dataset.tab) { view.tab = button.dataset.tab; if (lastData) renderTabs(lastData); return; }
   if (button.dataset.filter) { view.filter = button.dataset.filter; if (lastData) renderTabs(lastData); return; }
   if (button.dataset.customer) { openCustomer(button.dataset.customer); return; }
@@ -505,6 +569,19 @@ document.addEventListener('click', async (e) => {
 
 refresh();
 setInterval(refresh, 4000);
+
+// Light / dark mode, remembered in this browser
+const SUN = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+function paintThemeButton() { $('theme').innerHTML = document.documentElement.dataset.theme === 'dark' ? SUN : MOON; }
+$('theme').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('ct-theme', next);
+  paintThemeButton();
+});
+paintThemeButton();
 </script>
 </body>
 </html>
