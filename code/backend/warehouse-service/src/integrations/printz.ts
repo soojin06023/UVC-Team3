@@ -1,14 +1,31 @@
 import { prisma } from '../lib/prisma.js';
 import { links, callService, reportToWebshop } from './links.js';
 
-// When the warehouse dispatches a customer order, the blank products go to PrintZ to be personalised.
-// PrintZ ships the finished order to the customer with DHL.
+// When the warehouse dispatches a customer order, DHL drives the blank products to PrintZ (shipment WH-<order>).
+// PrintZ only receives the order once DHL reports that shipment as DELIVERED
+// (DHL calls POST /warehouse/transport-requests/WH-WEB-nnnn/status, see novelty.ts).
+// Without a DHL_URL the order goes to PrintZ straight away.
 //   POST <printz>/printz/orders { externalRef, shipToName, shipToAddress, deadline, details: [{ sku, quantity, picture }] }
 // Ship-to data comes from the webshop: GET <webshop>/orders/:no/transport-request.
 
-export async function sendOrderToPrintz(orderId: number) {
+/** Warehouse dispatch: book DHL to PrintZ, or hand over directly when DHL is not linked (or does not answer). */
+export async function dispatchToPrintz(orderId: number) {
   const order = await prisma.warehouseOrder.findUnique({
     where: { id: orderId },
+    include: { lines: { include: { product: true } } },
+  });
+  if (!order?.externalId) return;
+  const booked = await bookTransferWithDhl(
+    order.externalId,
+    order.lines.map((line) => ({ sku: line.product.sku, quantity: line.quantity })),
+  );
+  if (!booked) await sendOrderToPrintz(order.externalId);
+}
+
+/** DHL delivered the blanks (or there is no DHL link): PrintZ receives the order to print. */
+export async function sendOrderToPrintz(externalId: string) {
+  const order = await prisma.warehouseOrder.findUnique({
+    where: { externalId },
     include: { lines: { include: { product: true } } },
   });
   if (!order?.externalId) return null;
@@ -49,7 +66,6 @@ export async function sendOrderToPrintz(orderId: number) {
       return null;
     }
   }
-  await bookTransferWithDhl(order.externalId, order.lines.map((line) => ({ sku: line.product.sku, quantity: line.quantity })));
   await reportToWebshop(order.externalId, 'PRINTING');
   return order.externalId;
 }
@@ -58,8 +74,8 @@ export async function sendOrderToPrintz(orderId: number) {
  * DHL drives the blanks from the warehouse to PrintZ (local shipment WH-<order>, e.g. WH-WEB-1044).
  * DHL contract: POST /transport-requests. Best effort: the PrintZ order already exists.
  */
-async function bookTransferWithDhl(externalId: string, lines: { sku: string; quantity: number }[]) {
-  if (!links.dhl()) return;
+async function bookTransferWithDhl(externalId: string, lines: { sku: string; quantity: number }[]): Promise<boolean> {
+  if (!links.dhl()) return false;
   const quantity = lines.reduce((n, l) => n + l.quantity, 0);
   try {
     await callService(`${links.dhl()}/transport-requests`, {
@@ -73,7 +89,13 @@ async function bookTransferWithDhl(externalId: string, lines: { sku: string; qua
         lines,
       }),
     });
+    return true;
   } catch (error) {
-    console.warn(`[dhl] transfer WH-${externalId} not booked: ${error instanceof Error ? error.message : error}`);
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`[dhl] transfer WH-${externalId} not booked, handing it to PrintZ directly: ${message}`);
+    await prisma.warehouseException.create({
+      data: { type: 'DHL_BOOKING_FAILED', description: `Could not book DHL to PrintZ for ${externalId}: ${message}`, reference: externalId },
+    });
+    return false;
   }
 }

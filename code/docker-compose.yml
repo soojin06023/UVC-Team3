@@ -53,7 +53,7 @@ services:
       AUTO_STEP_SECONDS: 30
       # Every DHL update goes to the control tower; PRZ-/SUP- orders report back to PrintZ / the warehouse
       CONTROL_TOWER_URL: http://control-tower-service:4000/events
-      SOURCE_SERVICES: PRZ=http://printz-service:4006/printz,SUP=http://warehouse-service:4004/warehouse
+      SOURCE_SERVICES: PRZ=http://printz-service:4006/printz,SUP=http://warehouse-service:4004/warehouse,WH=http://warehouse-service:4004/warehouse
     volumes:
       - dhl-data:/data
     ports:

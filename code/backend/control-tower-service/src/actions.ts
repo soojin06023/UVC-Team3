@@ -60,7 +60,7 @@ async function warehouseStep(orderId: number) {
       return `${ref}: ready for dispatch`;
     case 'READY_FOR_DISPATCH':
       await wh(`/orders/${orderId}/dispatch`, {});
-      return `${ref}: dispatched to PrintZ`;
+      return `${ref}: dispatched, DHL takes it to PrintZ`;
     default:
       throw new Error(`Nothing to do for status ${order.status}`);
   }

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { reportToWebshop } from '../integrations/links.js';
-import { sendOrderToPrintz } from '../integrations/printz.js';
+import { dispatchToPrintz } from '../integrations/printz.js';
 
 export const ordersRouter = Router();
 
@@ -381,8 +381,8 @@ ordersRouter.post('/orders/:id/dispatch', async (request, response) => {
     data: { status: 'DISPATCHED', dispatchedAt: new Date() },
   });
 
-  // The picked blanks go to PrintZ to be personalised; PrintZ ships to the customer
-  await sendOrderToPrintz(orderId);
+  // DHL drives the picked blanks to PrintZ; PrintZ gets the order when DHL delivers them
+  await dispatchToPrintz(orderId);
 
   response.json({ data: updated });
 });

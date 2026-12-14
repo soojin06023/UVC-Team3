@@ -2,13 +2,14 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { links, callService } from './links.js';
+import { sendOrderToPrintz } from './printz.js';
 
 // New stock from the Hong Kong supplier.
 // POST /warehouse/supplier-orders { lines: [{ sku, quantity }] }
 //   1. places the order at Novelty Goods: POST <novelty>/supplier-orders { id: SUP-Wnnnn, lines: [{ sku, orderedQuantity }] }
 //   2. creates an EXPECTED goods receipt with the same reference, so the warehouse knows what is coming
-// DHL reports the supplier shipment here: POST /warehouse/transport-requests/:orderNo/status
-// (DHL's SOURCE_SERVICES has SUP=<warehouse>/warehouse). GET /warehouse/transport-requests is the DHL
+// DHL reports supplier shipments and transfers to PrintZ here: POST /warehouse/transport-requests/:orderNo/status
+// (DHL's SOURCE_SERVICES has SUP=<warehouse>/warehouse and WH=<warehouse>/warehouse). GET /warehouse/transport-requests is the DHL
 // intake contract: the warehouse has nothing for DHL to collect itself, so it returns [].
 
 export const supplierOrdersRouter = Router();
@@ -74,13 +75,28 @@ const dhlStatusSchema = z.object({
   occurredAt: z.coerce.date().optional(),
 });
 
-// DHL status of a supplier shipment (SUP-...) on its way to the warehouse
+// DHL status updates: supplier shipments (SUP-...) to the warehouse and transfers (WH-...) to PrintZ
 supplierOrdersRouter.post('/transport-requests/:orderNo/status', async (request, response) => {
   const parsed = dhlStatusSchema.safeParse(request.body);
   if (!parsed.success) return response.status(400).json({ error: 'Invalid status update' });
+  const { shipmentNo, status, location } = parsed.data;
+
+  // Transfer to PrintZ (WH-WEB-nnnn): when DHL delivers the blanks, PrintZ receives the order
+  if (request.params.orderNo.startsWith('WH-')) {
+    const externalId = request.params.orderNo.slice(3);
+    const order = await prisma.warehouseOrder.findUnique({ where: { externalId } });
+    if (!order) return response.status(404).json({ error: 'Unknown warehouse order' });
+    if (status === 'DELIVERED') await sendOrderToPrintz(externalId);
+    if (['HELD_AT_CUSTOMS', 'STRIKE', 'UNKNOWN'].includes(status)) {
+      await prisma.warehouseException.create({
+        data: { type: 'TRANSFER_DELAY', description: `DHL ${shipmentNo} to PrintZ for ${externalId}: ${status}`, reference: externalId },
+      });
+    }
+    return response.json({ ok: true });
+  }
+
   const receipt = await prisma.goodsReceipt.findUnique({ where: { reference: request.params.orderNo } });
   if (!receipt) return response.status(404).json({ error: 'Unknown supplier order' });
-  const { shipmentNo, status, location } = parsed.data;
   const note = status === 'DELIVERED' ? `Delivered by DHL ${shipmentNo}: ready to receive` : `DHL ${shipmentNo}: ${status}${location ? ` (${location})` : ''}`;
   await prisma.goodsReceipt.update({ where: { id: receipt.id }, data: { notes: note } });
   if (['HELD_AT_CUSTOMS', 'STRIKE', 'UNKNOWN'].includes(status)) {

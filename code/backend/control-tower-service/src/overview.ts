@@ -2,7 +2,7 @@ import { services, screens, tryCall, monitorToken } from './services.js';
 import { events } from './events.js';
 
 // Reads every service and links their records into journeys:
-//   Customer order: Webshop WEB-nnnn → Warehouse order (externalId) → PrintZ order (externalRef) → DHL (PRZ-nnnn)
+//   Customer order: Webshop WEB-nnnn → Warehouse order (externalId) → DHL (WH-WEB-nnnn) → PrintZ order (externalRef) → DHL (PRZ-nnnn)
 //   Supplier order: Warehouse SUP-... → Novelty Goods order (same id) → DHL (same id) → Warehouse goods receipt
 
 type State = 'done' | 'active' | 'problem' | 'waiting';
@@ -89,6 +89,9 @@ export async function buildOverview() {
               action: wh.status === 'DISPATCHED' ? undefined : { id: `warehouse:${wh.id}`, label: nextWarehouseLabel(wh.status) },
             }
           : waiting('Warehouse', order.status === 'PLACED' ? 'Warehouse picks it up within 10 s' : 'Placed before the services were linked'),
+        wh?.status === 'DISPATCHED'
+          ? { ...dhlStage(shipmentFor(`WH-${order.webOrderNo}`)), service: 'DHL → PrintZ' }
+          : waiting('DHL → PrintZ', 'Booked when the warehouse dispatches'),
         prz
           ? {
               service: 'PrintZ',
@@ -97,8 +100,8 @@ export async function buildOverview() {
               state: ['Shipped', 'Delivered'].includes(prz.status?.name) ? 'done' : prz.issues?.some((i: any) => i.isActive) ? 'problem' : 'active',
               action: prz.status?.name === 'Received' ? { id: `printz:${prz.id}`, label: 'Start printing' } : prz.status?.name === 'In production' ? { id: `printz:${prz.id}`, label: 'Mark shipped' } : undefined,
             }
-          : waiting('PrintZ', 'Arrives when the warehouse dispatches'),
-        prz ? dhlStage(dhl) : waiting('DHL', 'Booked when PrintZ ships'),
+          : waiting('PrintZ', 'Arrives when DHL delivers the blanks'),
+        prz ? { ...dhlStage(dhl), service: 'DHL → customer' } : waiting('DHL → customer', 'Booked when PrintZ ships'),
       ];
       return { id: order.webOrderNo, priority: order.priority, orderedAt: order.orderedAt, stages };
     });
@@ -254,7 +257,7 @@ function nextWarehouseLabel(status: string) {
     case 'PACKED':
       return 'Ready for dispatch';
     case 'READY_FOR_DISPATCH':
-      return 'Dispatch to PrintZ';
+      return 'Dispatch (DHL to PrintZ)';
     default:
       return 'Next step';
   }

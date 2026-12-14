@@ -31,7 +31,7 @@
   .kpi { padding: 12px 14px; }
   .kpi .v { font-size: 26px; font-weight: 700; }
   .kpi .l { color: var(--muted); font-size: 12px; }
-  .journey { display: grid; grid-template-columns: 110px repeat(4, minmax(0, 1fr)); gap: 8px; align-items: stretch; padding: 10px 12px; border-top: 1px solid var(--line); }
+  .journey { display: grid; grid-template-columns: 110px repeat(5, minmax(0, 1fr)); gap: 8px; align-items: stretch; padding: 10px 12px; border-top: 1px solid var(--line); }
   .journey:first-child { border-top: 0; }
   .journey .id { font-weight: 700; align-self: center; }
   .journey .id small { display: block; font-weight: 400; color: var(--muted); }
@@ -128,7 +128,7 @@
     <div class="services" id="services"></div>
     <div class="kpis" id="kpis"></div>
 
-    <h2>Customer orders · Webshop → Warehouse → PrintZ → DHL → customer</h2>
+    <h2>Customer orders · Webshop → Warehouse → DHL → PrintZ → DHL → customer</h2>
     <div class="legend"><span><i style="background:var(--done-bg);border:1px solid var(--done)"></i>done</span><span><i style="background:var(--active-bg);border:1px solid var(--active)"></i>in progress</span><span><i style="background:var(--problem-bg);border:1px solid var(--problem)"></i>problem</span><span><i style="background:var(--wait-bg);border:1px solid var(--wait)"></i>not there yet</span></div>
     <div class="card" id="customer"></div>
 
@@ -168,7 +168,7 @@ function stage(s) {
 
 function journeys(list, emptyText, sub) {
   if (!list.length) return `<div class="empty">${emptyText}</div>`;
-  return list.map((j) => `<div class="journey"><div class="id">${esc(j.id)}<small>${esc(sub(j))}</small></div>${j.stages.map(stage).join('')}</div>`).join('');
+  return list.map((j) => `<div class="journey" style="grid-template-columns: 110px repeat(${j.stages.length}, minmax(0, 1fr))"><div class="id">${esc(j.id)}<small>${esc(sub(j))}</small></div>${j.stages.map(stage).join('')}</div>`).join('');
 }
 
 
