@@ -131,7 +131,8 @@ export async function buildOverview() {
   // ---------- supplier orders ----------
   const supplierIds = new Set<string>([
     ...receipts.filter((r) => r.reference?.startsWith('SUP-')).map((r) => r.reference),
-    // Novelty Goods orders of other customers are left out: only what this warehouse ordered
+    // All Novelty Goods orders are listed; only our own (with a goods receipt) raise alerts
+    ...supplierOrders.map((o) => o.id),
   ]);
   const supplierJourneys = [...supplierIds]
     .map((id) => {
