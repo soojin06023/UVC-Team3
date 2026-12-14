@@ -123,7 +123,7 @@ export async function buildOverview() {
   // ---------- supplier orders ----------
   const supplierIds = new Set<string>([
     ...receipts.filter((r) => r.reference?.startsWith('SUP-')).map((r) => r.reference),
-    ...supplierOrders.map((o) => o.id),
+    // Novelty Goods orders of other customers are left out: only what this warehouse ordered
   ]);
   const supplierJourneys = [...supplierIds]
     .map((id) => {
@@ -148,7 +148,7 @@ export async function buildOverview() {
               service: 'Novelty Goods',
               ref: ng.id,
               status: ng.status,
-              state: ng.exceptions?.length ? 'problem' : ng.status === 'HANDED_OVER_TO_DHL' ? 'done' : 'active',
+              state: ng.exceptions?.some((e: any) => !e.resolvedAt) ? 'problem' : ng.status === 'HANDED_OVER_TO_DHL' ? 'done' : 'active',
               note: ng.shipment?.pickupStatus ? `pickup ${ng.shipment.pickupStatus}` : undefined,
               action: ngAction,
             }
@@ -183,7 +183,14 @@ export async function buildOverview() {
     for (const inc of s.incidents ?? []) alerts.push({ service: 'DHL', text: `${s.shipmentNo} (${s.sourceOrderNo}): ${inc.type} – affects ${inc.effect}` });
   }
   for (const o of supplierOrders) {
-    for (const ex of o.exceptions ?? []) alerts.push({ service: 'Novelty Goods', text: `${o.id}: ${ex.type} ${ex.sku ?? ''}` });
+    // Only our own orders matter here. Novelty Goods also holds demo orders of other customers,
+    // and their supplier-side problems are not something the warehouse can act on.
+    if (!receipts.some((r) => r.reference === o.id)) continue;
+    for (const ex of o.exceptions ?? []) {
+      if (ex.resolvedAt) continue; // fixed at the supplier, nothing to watch
+      const what = String(ex.type).toLowerCase().replace(/_/g, ' ');
+      alerts.push({ service: 'Novelty Goods', text: `${o.id}: ${what}${ex.sku ? ` (${ex.sku})` : ''}${ex.description ? ` – ${ex.description}` : ''}` });
+    }
   }
   if (webshopFeed?.openComplaints) alerts.push({ service: 'Webshop', text: `${webshopFeed.openComplaints} open complaint(s) or return(s)` });
 
