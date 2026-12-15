@@ -63,6 +63,7 @@ model SupplierException {
   orderLineId      Int?
   type             ExceptionType
   description      String
+  affectedQuantity Int?
   createdAt        DateTime       @default(now())
   resolvedAt       DateTime?
   order            SupplierOrder  @relation(fields: [supplierOrderId], references: [id], onDelete: Cascade)

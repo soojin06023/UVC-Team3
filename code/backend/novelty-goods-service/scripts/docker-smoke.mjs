@@ -64,7 +64,9 @@ await check('Monitoring requires authentication', async () => {
   );
   const r = await request(prefix + '/supplier-orders', { headers: bearer });
   assert.equal(r.status, 200);
-  assert.ok(r.data.meta.count >= 9);
+  assert.ok(Array.isArray(r.data.data));
+  assert.equal(r.data.meta.count, r.data.data.length);
+  assert.ok(!r.data.data.some(order => /^SUP-010[1-9]$/.test(order.id)), 'Retired fixtures must not be present');
 });
 await check('Demo route not exposed through gateway', async () => {
   assert.equal(

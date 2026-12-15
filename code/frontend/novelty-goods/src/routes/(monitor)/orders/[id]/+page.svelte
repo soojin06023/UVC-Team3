@@ -39,6 +39,7 @@
     <span class="eyebrow">SUPPLIER ORDER / DETAILS</span>
     <h1 class="detail-heading">{o.id}</h1>
     <p>Hong Kong warehouse → Gifts4U warehouse, Netherlands</p>
+    {#if o.demoOnly}<p class="muted">Standalone example · read-only fixture, not a live Warehouse order.</p>{/if}
   </div>
   <StatusBadge status={o.status} />
 </section>
@@ -149,6 +150,10 @@
             <dt>Affected item</dt>
             <dd>{e.sku ?? 'Entire order'}</dd>
           </div>
+          {#if e.sku}<div>
+            <dt>Affected quantity</dt>
+            <dd>{e.affectedQuantity == null ? 'Not recorded' : qty(e.affectedQuantity) + ' units'}</dd>
+          </div>{/if}
           <div>
             <dt>Detected</dt>
             <dd>{dateTime(e.createdAt)}</dd>

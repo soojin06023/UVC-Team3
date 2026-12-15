@@ -17,6 +17,7 @@ export interface SupplierException {
   active: boolean;
   impact: 'Amount' | 'Quality' | 'Time';
   sku: string | null;
+  affectedQuantity?: number | null;
 }
 export interface Shipment {
   id: string;
@@ -42,6 +43,7 @@ export interface Order {
   preparationPercentage: number;
   activeExceptionCount: number;
   completeHandover: boolean;
+  demoOnly?: boolean;
 }
 export interface User {
   id: number;

@@ -111,6 +111,8 @@ services:
       SUPPLIER_SERVICE_KEY: ${SUPPLIER_SERVICE_KEY:-local-dev-supplier-key-1234567890}
       DHL_SERVICE_URL: http://dhl-service:4002
       DEMO_MODE: "false"
+      # Local POC simulation on regular Warehouse orders; disable outside a trusted demo stack.
+      SIMULATION_MODE: ${NOVELTY_SIMULATION_MODE:-true}
     volumes:
       - novelty-goods-data:/data
     depends_on:

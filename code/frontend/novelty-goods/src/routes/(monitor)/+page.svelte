@@ -247,7 +247,7 @@
             <tr class:attention-row={o.activeExceptionCount > 0}>
               <td
                 ><a class="order-link" href={details(o)}>{o.id}</a><span class="cell-sub"
-                  >{o.lines.length} SKU{o.lines.length === 1 ? '' : 's'} · {qty(o.orderedQuantity)} units</span
+                  >{o.lines.length} SKU{o.lines.length === 1 ? '' : 's'} · {qty(o.orderedQuantity)} units{#if o.demoOnly} · Example{/if}</span
                 ></td
               >
               <td><StatusBadge status={o.status} /></td>
@@ -273,7 +273,7 @@
             <a class="order-link" href={details(o)}>{o.id}</a><StatusBadge status={o.status} />
           </div>
           <span class="cell-sub"
-            >{o.lines.length} SKU{o.lines.length === 1 ? '' : 's'} · {qty(o.orderedQuantity)} units</span
+            >{o.lines.length} SKU{o.lines.length === 1 ? '' : 's'} · {qty(o.orderedQuantity)} units{#if o.demoOnly} · Example{/if}</span
           >
           {#if scope !== 'history'}<div>
               <Progress value={o.preparationPercentage} /><span class="cell-sub"

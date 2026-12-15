@@ -19,8 +19,7 @@ app.get('/health', (_req, res) => {
 });
 app.use('/supplier-orders', supplierOrdersRouter);
 app.use('/integrations', integrationsRouter);
-const demoMode =
-  process.env.DEMO_MODE === 'true' && host === '127.0.0.1' && process.env.NODE_ENV !== 'production';
+const demoMode = process.env.DEMO_MODE === 'true' && host === '127.0.0.1' && process.env.NODE_ENV !== 'production';
 if (demoMode) app.use('/demo', demoRouter);
 const autoDemo = demoMode && process.env.DEMO_AUTO_PROCESS === 'true';
 let stopScheduler = () => {};
@@ -31,15 +30,9 @@ app.use((_req, res) => {
 app.use(errorHandler);
 const server = app.listen(port, host, () => {
   console.log(`Novelty Goods API: http://${host}:${port} (demo mode: ${demoMode})`);
-  stopScheduler = startProcessingScheduler(autoDemo);
+  stopScheduler = startProcessingScheduler(autoDemo, 15000, demoMode);
   stopDhl = startDhlScheduler();
 });
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, () => {
-    stopScheduler();
-    stopDhl();
-    server.close(() => {
-      void prisma.$disconnect();
-    });
-  });
+  process.once(signal, () => { stopScheduler(); stopDhl(); server.close(() => { void prisma.$disconnect(); }); });
 }
