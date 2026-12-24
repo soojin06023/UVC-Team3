@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import type { JwtPayload } from '../types/index.js';
 
 declare global {
+    // eslint-disable-next-line @typescript-eslint/no-namespace -- needed to extend Express types
   namespace Express {
     interface Request {
       user?: JwtPayload;
