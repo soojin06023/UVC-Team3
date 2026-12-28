@@ -51,6 +51,8 @@
   .kpi .v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .kpi .l { color: var(--muted); }
   .kpi.warn .v { color: var(--problem); }
+  .kpi-main { flex: 1.6; }
+  .kpi .late { color: var(--problem); font-weight: 700; }
 
   /* systems table */
   table.systems { width: 100%; border-collapse: collapse; }
@@ -536,6 +538,12 @@ function render(d) {
     [c.openCustomerOrders, 'open orders'], [c.inPrinting, 'at PrintZ'],
     [c.shipmentsMoving, 'shipments moving'], [c.supplierOrdersOpen, 'supplier orders'], [c.alerts, c.alerts === 1 ? 'alert' : 'alerts', c.alerts > 0],
   ].map(([v, l, warn]) => `<div class="kpi${warn ? ' warn' : ''}"><span class="v">${v}</span><span class="l">${l}</span></div>`).join('');
+  // On-time delivery KPI: target 95%
+  const rate = c.onTimeRate;
+  $('kpis').insertAdjacentHTML('afterbegin', `<div class="kpi kpi-main${rate != null && rate < 95 ? ' warn' : ''}"
+    title="Delivered DHL shipments that arrived by their ETA. Target 95%.${c.lateOpen ? ` ${c.lateOpen} shipment(s) on the road are already past their ETA.` : ''}">
+    <span class="v">${rate == null ? 'n/a' : rate + '%'}</span>
+    <span class="l">on time${c.deliveredTotal ? ` (${c.onTimeDelivered} of ${c.deliveredTotal})` : ''}${c.lateOpen ? `, <b class="late">${c.lateOpen} running late</b>` : ''}</span></div>`);
 
   lastData = d;
   renderTabs(d);

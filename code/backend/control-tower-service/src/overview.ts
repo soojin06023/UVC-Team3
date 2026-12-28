@@ -252,6 +252,8 @@ export async function buildOverview() {
     openCustomerOrders: webOrders.filter((o) => !['COMPLETED', 'CANCELLED'].includes(o.status)).length,
     inPrinting: printzOrders.filter((o) => ['Received', 'In production'].includes(o.status?.name)).length,
     shipmentsMoving: shipments.filter((s) => !['DELIVERED', 'RETURNED'].includes(s.status)).length,
+    // KPI: on-time delivery rate, share of delivered DHL shipments that arrived by their ETA
+    ...onTimeDelivery(shipments),
     supplierOrdersOpen: supplierJourneys.filter((j: any) => !j.archived).length,
     alerts: alerts.length,
   };
@@ -333,4 +335,18 @@ function nextWarehouseLabel(status: string) {
     default:
       return 'Next step';
   }
+}
+
+function onTimeDelivery(shipments: any[]) {
+  const delivered = shipments.filter((s) => s.status === 'DELIVERED' && s.deliveredAt && s.eta);
+  const onTime = delivered.filter((s) => new Date(s.deliveredAt) <= new Date(s.eta)).length;
+  const now = new Date();
+  // still on the road but already past their ETA: these will pull the rate down
+  const lateOpen = shipments.filter((s) => s.eta && new Date(s.eta) < now && !['DELIVERED', 'RETURNED'].includes(s.status)).length;
+  return {
+    onTimeRate: delivered.length ? Math.round((onTime / delivered.length) * 100) : null,
+    onTimeDelivered: onTime,
+    deliveredTotal: delivered.length,
+    lateOpen,
+  };
 }
