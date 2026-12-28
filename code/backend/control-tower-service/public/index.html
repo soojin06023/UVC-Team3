@@ -52,6 +52,9 @@
   .kpi .l { color: var(--muted); }
   .kpi.warn .v { color: var(--problem); }
   .kpi-main { flex: 1.6; }
+  .kpis.finance { margin-top: -1px; }
+  .kpis.finance .v { font-size: 17px; }
+  .kpis.finance .kpi:first-child::before { content: 'Finance'; font-size: 11px; font-weight: 700; color: var(--accent); margin-right: 4px; align-self: center; }
   .kpi .late { color: var(--problem); font-weight: 700; }
 
   /* systems table */
@@ -214,6 +217,7 @@
     </div>
 
     <div class="kpis" id="kpis"></div>
+    <div class="kpis finance" id="finance" title="From the webshop orders. Costs are not recorded by any service yet, so there is no margin."></div>
 
     <div class="toolbar">
       <div class="tabs" role="tablist">
@@ -538,6 +542,20 @@ function render(d) {
     [c.openCustomerOrders, 'open orders'], [c.inPrinting, 'at PrintZ'],
     [c.shipmentsMoving, 'shipments moving'], [c.supplierOrdersOpen, 'supplier orders'], [c.alerts, c.alerts === 1 ? 'alert' : 'alerts', c.alerts > 0],
   ].map(([v, l, warn]) => `<div class="kpi${warn ? ' warn' : ''}"><span class="v">${v}</span><span class="l">${l}</span></div>`).join('');
+  // Finance strip
+  const f = c.finance;
+  if (f) {
+    const eur = (cents) => '€\u00a0' + (cents / 100).toLocaleString('nl-NL', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    $('finance').innerHTML = [
+      [eur(f.revenueCents), `revenue, ${f.orders} order${f.orders === 1 ? '' : 's'}`, 'kpi-main'],
+      [eur(f.averageOrderCents), 'average order'],
+      [eur(f.b2bCents), `B2B, ${eur(f.b2cCents)} B2C`],
+      [eur(f.inProgressCents), 'not yet delivered'],
+      [eur(f.discountCents), 'discounts given'],
+      [eur(f.returnsAtRiskCents), `open returns (${f.returnsAtRisk})`, f.returnsAtRisk ? 'warn' : ''],
+    ].map(([v, l, cls]) => `<div class="kpi ${cls ?? ''}"><span class="v">${v}</span><span class="l">${l}</span></div>`).join('');
+  }
+
   // On-time delivery KPI: target 95%
   const rate = c.onTimeRate;
   $('kpis').insertAdjacentHTML('afterbegin', `<div class="kpi kpi-main${rate != null && rate < 95 ? ' warn' : ''}"

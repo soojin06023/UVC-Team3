@@ -254,6 +254,8 @@ export async function buildOverview() {
     shipmentsMoving: shipments.filter((s) => !['DELIVERED', 'RETURNED'].includes(s.status)).length,
     // KPI: on-time delivery rate, share of delivered DHL shipments that arrived by their ETA
     ...onTimeDelivery(shipments),
+    // Finance KPIs from the webshop's orders (the only service that records money)
+    finance: finance(webOrders, webshopFeed?.complaints ?? []),
     supplierOrdersOpen: supplierJourneys.filter((j: any) => !j.archived).length,
     alerts: alerts.length,
   };
@@ -350,3 +352,27 @@ function onTimeDelivery(shipments: any[]) {
     lateOpen,
   };
 }
+
+// Money figures. Only the webshop stores prices; no service records costs, so there is no margin yet.
+function finance(orders: any[], complaints: any[]) {
+  const counted = orders.filter((o) => o.status !== 'CANCELLED');
+  const sum = (list: any[], key = 'totalCents') => list.reduce((n, o) => n + (o[key] ?? 0), 0);
+  const revenue = sum(counted);
+  const closed = ['COMPLETED', 'DELIVERED'];
+  const returned = new Set(complaints.filter((c) => c.type === 'return' && c.status !== 'closed').map((c) => c.webOrderNo));
+  return {
+    revenueCents: revenue,
+    orders: counted.length,
+    averageOrderCents: counted.length ? Math.round(revenue / counted.length) : 0,
+    b2bCents: sum(counted.filter((o) => o.priority === 'B2B')),
+    b2cCents: sum(counted.filter((o) => o.priority === 'B2C')),
+    // sold but not delivered yet: money tied up in the chain
+    inProgressCents: sum(counted.filter((o) => !closed.includes(o.status))),
+    discountCents: sum(counted, 'discountCents'),
+    deliveryFeesCents: sum(counted, 'deliveryCents'),
+    // orders with an open return request: revenue that may have to be refunded
+    returnsAtRiskCents: sum(counted.filter((o) => returned.has(o.webOrderNo))),
+    returnsAtRisk: returned.size,
+  };
+}
+
