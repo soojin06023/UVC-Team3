@@ -208,6 +208,9 @@ export async function buildOverview() {
   alerts.length = 0;
   alerts.push(...openAlerts);
 
+  // Webshop catalogue, for the selling prices behind best and worst sellers
+  const catalogue: any[] | null = await tryCall(`${services.webshop}/products`);
+
   // Stock per product over all locations, compared with its reorder level
   const products = await tryCall(`${services.warehouse}/warehouse/products`);
   const available = new Map<number, number>();
@@ -256,6 +259,7 @@ export async function buildOverview() {
     ...onTimeDelivery(shipments),
     // Finance KPIs from the webshop's orders (the only service that records money)
     finance: finance(webOrders, webshopFeed?.complaints ?? []),
+    sellers: sellers(webOrders, catalogue ?? []),
     supplierOrdersOpen: supplierJourneys.filter((j: any) => !j.archived).length,
     alerts: alerts.length,
   };
@@ -376,3 +380,23 @@ function finance(orders: any[], complaints: any[]) {
   };
 }
 
+// Best and worst sellers over all webshop orders (cancelled ones left out).
+// Revenue per product = units sold x its current webshop price.
+function sellers(orders: any[], catalogue: any[]) {
+  const units = new Map<string, number>();
+  for (const o of orders) {
+    if (o.status === 'CANCELLED') continue;
+    for (const l of o.lines ?? []) units.set(l.sku, (units.get(l.sku) ?? 0) + l.quantity);
+  }
+  const rows = catalogue.map((p: any) => ({
+    sku: p.sku,
+    name: p.name,
+    units: units.get(p.sku) ?? 0,
+    revenueCents: (units.get(p.sku) ?? 0) * (p.priceCents ?? 0),
+  }));
+  const byRevenue = [...rows].sort((a, b) => b.revenueCents - a.revenueCents || b.units - a.units);
+  return {
+    best: byRevenue.filter((r) => r.units > 0).slice(0, 3),
+    worst: [...rows].sort((a, b) => a.units - b.units || a.revenueCents - b.revenueCents || a.sku.localeCompare(b.sku)).slice(0, 3),
+  };
+}
